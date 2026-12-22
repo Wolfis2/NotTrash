@@ -1,6 +1,7 @@
 # NotTrash
 
-NotTrash is a read-only ExCore2 overlay for identified magic and rare items in the
+NotTrash is a read-only ExCore2 overlay for identified magic and rare items and
+a small set of uniques in the
 open inventory, equipped gear and visible normal or guild stash. Equipped
 gear is marked only while the inventory is open; weapon marks follow the
 active supported weapon set. Pulsing yellow-to-red stars
@@ -8,7 +9,7 @@ flag recognised, potentially desirable affix combinations. A cyan border
 marks flagged items of item level 83 or above; their item level also appears
 in the corner where there is room. This is the item level, not the level
 required to equip the item. It does not move items, send requests, query
-prices, or examine unique items.
+prices, or interact with items.
 
 Identified magic and rare jewels are screened in the inventory and visible
 stash. Jewels socketed in the passive tree are not scanned.
@@ -20,10 +21,97 @@ and enable **NotTrash** in plugin settings. Stars disappear when their
 inventory or stash closes. Click the gold star icon above the inventory grid,
 beside HighlightedItems' default
 button. Hover over the icon for its current state; it dims when stars are
-hidden. Hover over an item's star badge to see the recognised rolls and
+hidden. When hints are enabled, that hover also shows readable current,
+uncapped and maximum resistances, plus the amount over the cap where known
+and the largest known elemental resistance shortfall as a possible defence
+check. If all three elemental resistances are capped and readable, it instead
+shows the smallest overcap buffer. It also lists readable empty armour and
+jewellery slots as a gear check, if your build uses those slots. Unreadable
+slots are reported as unavailable, not assumed empty. `?` means unavailable, not zero; missing caps
+are not assumed to be 75%. When an uncapped value is greater than its
+displayed current value, that current value is shown as an inferred cap.
+An under-cap resistance cannot establish its own cap. These are current values, may include temporary
+effects, and are not a complete gear or build recommendation. Compare them
+with the character sheet. Hover over an item's star badge to see the recognised rolls and
 combination rules that caused it to be flagged. The explanation is a
 screening rationale, not a price. The setting is saved. The plugin
-settings also offer a stash toggle and star size.
+settings also offer a stash toggle and star size. Hints and warnings
+can be switched off, as can unique stars. Build hints are examples, not
+recommendations tailored to your character. For recognized spell- or
+attack-skill-level modifiers, a hint may note that the skill bar contains a
+matching category. This does not identify your main skill or establish an upgrade.
+In comparisons, a spell or attack skill-level gain may also show a skill-bar
+category match for that specific swap; check the actual skill and weapon set.
+For a flagged Prism of Belief, a hint may also name an exact skill-bar match;
+confirm the weapon set and jewel socket before relying on it. No hint does not
+prove a skill is absent or that a jewel is unsuitable. Alt-hover also shows
+this limited check for an unstarred Prism, including +1 and +2 rolls; it does
+not compare against an equipped jewel.
+
+For unequipped helmets, body armour, gloves, boots, belts, amulets, rings,
+weapons, shields, foci, bucklers and quivers,
+the comparison shows recognized item-mod gains in green and losses in red.
+The shield classes introduced in 1.0 (tower shields, crest shields and
+targes) are handled as shields for comparisons and affix screening.
+These include selected unconditional damage (including bow-skill damage), speed, critical, accuracy and
+defence modifiers as well as life, mana, Spirit, attributes, resistances and
+skill levels. Unconditional life and mana regeneration rate and item rarity
+modifiers are compared too. Defence values are item-mod differences, not character defence
+totals. Added attack damage is compared by minimum and maximum, not by DPS.
+Percentages labeled `inc.` are changes to increased-modifier amounts,
+not percentage changes to your character's damage or critical chance. Changed
+modifiers that cannot be evaluated are shown as neutral added/removed text,
+not classified as gains or losses.
+Each ring has its own section, including estimated character resistances after
+replacing that ring. The coloured resistance values show the estimated uncapped
+amount, without listing the cap. A question mark means the uncapped value
+or an input is unknown. The estimate
+uses the current uncapped values and recognized flat item-mod differences.
+An unavailable slot is reported rather than silently omitted.
+
+For weapons and off-hands, Alt-hover the item and use the mouse wheel to cycle
+between weapon sets, including a third set if ExCore exposes it. Unreadable
+set data is reported rather than silently skipping the set.
+Each set shows separate main- and off-hand options where applicable. Swaps
+that displace the other hand include its modifiers; bows keep an equipped
+quiver. Two-handed axes, maces and swords show conditional Giant's Blood
+alternatives rather than assuming the effect is allocated. A temporary Windows
+mouse hook reads wheel movement only while the comparison is active; it does not
+block input to the game. Comparisons for inactive sets do not have a reliable
+character resistance baseline, so their resistance values show `?` when a
+swap has a resistance modifier. Resistance rows are omitted when none of the
+replaced items or the candidate affects resistance; a displaced shield is
+included in that check. Local
+weapon damage, attack speed, critical chance and accuracy modifiers are shown
+as unevaluated item mods, not character-wide changes or DPS.
+
+The comparison also warns about an unmet readable item-level requirement,
+an estimated attribute shortfall for equipped gear, or a Spirit loss exceeding
+the currently unreserved amount. It does not check skill-gem requirements or
+support-gem capacity. Attribute and Spirit warnings use active-set character
+values only. Equipped starred
+items show their attribute requirements and current attributes.
+
+Use **Alt-hover gear comparison** (on by default) to inspect identified gear
+without adding icons: hover over an item, then hold Alt in the inventory or stash,
+or hover over an equipped item to see its requirements. For starred gear,
+hover the badge for the valuation explanation and Alt-hover the item for the
+comparison. If Alt-hover is disabled, both appear in the badge explanation.
+Hints and stars must be enabled.
+
+These are limited estimates, not complete character calculations: changes
+to caps, percentages, conditional modifiers, passives, unique interactions
+and some runes may change the result. Detected but unsupported resistance
+effects leave the affected projections unknown.
+Readable empty armour and jewellery slots are labelled as empty; empty weapon
+hands are treated as empty. Unreadable equipment cannot be compared. No warning does
+**not** mean a swap is safe, and no comparison indicates an upgrade. Check
+your resistances and the requirements of equipped gear and skills yourself.
+Ring comparisons are skipped when Kalandra's Touch is a candidate or equipped,
+because changing either ring can change the reflected modifiers. They are also
+skipped when a ring slot or unique ring's identity cannot be read. Ring and
+belt comparisons are skipped when Ingenuity is involved or the belt's identity
+is unreadable, because its effect on ring bonuses is not modeled.
 
 ### Valuation profiles
 
@@ -38,10 +126,11 @@ Choose a profile in the plugin settings; **Endgame** is the default.
   know the league's age or current prices.
 * **Endgame:** uses the combinations below, including the more permissive
   T2 life/resistance and physical-sword rules.
-* **Uber endgame:** only shows equipment with at least two endgame stars and
+* **Uber endgame:** only shows magic and rare equipment with at least two endgame stars and
   item level 82 or above. This is a strict heuristic; valuable lower-item-level
   items or single-roll crafting bases may be hidden. Jewels instead require
   three compatible recognized modifiers, with no item-level requirement.
+  The selected unique high-roll rules are the same in all profiles.
 
 Jewels use the same combination thresholds for League Start, Levelling and
 Endgame; the more restrictive Uber rule is described below.
@@ -87,6 +176,10 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   level 82+, at least 140% local physical damage, and a base physical DPS
   of at least 110. This includes T2 and some T3 physical rolls; missing
   base data prevents this estimate. It is not a guarantee of trade value.
+* Uncorrupted, unmirrored magic boots with item level 82+, a T2 30% movement
+  prefix and a T1 or T2 single-resistance suffix get one star as a possible
+  crafting base when both affix sides are readable. The Uber profile excludes
+  one-star bases. Check the base, cost and current market before crafting.
 * A rare piece with strong flat life and two different strong resistances
   gets at least one star even without a T1 roll. Life minimums are 200 on
   body armour, 140 on helmets and belts, 120 on boots, gloves and amulets,
@@ -122,6 +215,8 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   projectile, spell, physical and elemental damage, weapon-specific damage,
   bleed/poison magnitude, elemental penetration, critical damage bonus,
   speed and energy shield are recognized within selected 1.0 roll ranges.
+  A +1% maximum elemental resistance can support an otherwise compatible
+  offensive combination; it does not earn a star alone.
   Different weapon types, different elements and player/minion stats are
   not assumed to be compatible. Rare jewels earn two stars for three
   compatible rolls and three for four; magic jewels get at most one.
@@ -133,6 +228,38 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   Uber requires all three modifiers. Their value depends heavily on socket
   position and allocated passives. Other Time-Lost combinations are not
   evaluated. Jewel item level does not affect these rules.
+* Selected unique high rolls receive one star: Ingenuity with 28-30% on
+  both ring bonuses, Ming's Heart with 38-40% extra chaos damage,
+  Ghostwrithe with 36-37% chaos resistance, Atziri's Disdain with
+  14-15% life as extra energy shield, and Prism of Belief with +3 to a
+  named skill. Prism value depends heavily on the specific skill. These are fixed patch 1.0
+  screening thresholds, not valuations. Most uniques are not evaluated.
+  Their other rolls, corruptions and league prices can make a major difference.
+* Mageblood, Headhunter, Temporalis, Pragmatism, Kalandra's Touch, Voices,
+  Pale Sovereign's Demand, Morior Invictus, The Fallen Formation, The Vertex,
+  Sine Aequo, Belmund's Bane, Against the Darkness, Grand Spectrum, Tabula Rasa,
+  The Master's Reach, The Gnashing Sash, Runeseeker's Call and Makoto receive
+  one star by name regardless of roll.
+  These were notable in the December 2026 league snapshot; prices, variants
+  and demand change. Price-check specific variants, including Voices' socket
+  count, Mageblood's legacies, Grand Spectrum's jewel base and Pale Sovereign's
+  Demand's affinities.
+* A flagged magic two-hand sword with at least 140% physical damage may
+  show a brief essence crafting hint if it is neither corrupted nor mirrored.
+  If it has no recognized attack-speed modifier, the hint mentions Greater
+  Essence of Haste. Check the suffix, modifier group and essence compatibility
+  before using it. The hint does not establish an affordable or profitable craft.
+* Flagged magic boots with at least 30% movement speed, item level 46 or
+  above and no recognized maximum-life modifier may mention Greater Essence
+  of the Body. It adds 100–119 life to eligible boots while upgrading them
+  to rare. Check modifier groups and cost first; other outcomes remain random.
+* Flagged uncorrupted, unmirrored non-jewel gear also shows how many explicit
+  prefix and suffix records were recognized. Missing or impossible metadata
+  is reported as unavailable. This is not a guarantee of open slots: verify
+  hidden and special modifiers in the game's advanced description before crafting.
+  The ordinary gear limits are summarized in this
+  [1.0 crafting guide](https://www.pathofexile2wiki.wiki/guide/poe2-crafting);
+  jewel limits differ and are not counted here.
 * Rare two-hand swords with at least +3 all Attack Skills, or +4 melee
   skills, and estimated physical DPS of at least 450 get at least one star.
   The +4 melee roll supports this combination but is not a premium roll on
@@ -191,14 +318,50 @@ which identifies sword damage and Rage on melee hit. The
 identifies minion speed and critical damage. These are build-informed
 screening rules, not trade-price measurements; niche, conversion and other
 valuable combinations may be missed.
+[Maximum resistance sources](https://vaal.tools/mechanics/maximum_resistances/)
+list the three elemental +1% jewel suffixes.
+
+Selected unique ranges were checked against ExileDB's 1.0 pages for
+[Ingenuity](https://exiledb.com/uniques/ingenuity),
+[Ming's Heart](https://exiledb.com/uniques/mings-heart),
+[Ghostwrithe](https://exiledb.com/uniques/ghostwrithe),
+[Atziri's Disdain](https://exiledb.com/uniques/atziris-disdain) and
+[Prism of Belief](https://exiledb.com/uniques/prism-of-belief).
+The additional name-based unique flags use the
+[20 December usage and price snapshot](https://ninthskygames.com/en/poe2/guides/poe2-unique-tier-list)
+and [21 December market snapshot](https://www.poe2vault.com/tools/economy), as well as
+[22 December Pale Sovereign's Demand listings](https://www.poeoverlay.com/market-history/poe2/conquerors-of-wraeclast/jewels/pale-sovereigns-demand),
+[The Vertex listings](https://www.poestash.com/poe2/market/item/the-vertex)
+and [Belmund's Bane listings](https://www.poestash.com/poe2/market/item/belmunds-bane).
+The seven later name-based flags use the
+[23 December Conquerors trade snapshot](https://note.com/poe2note/n/nb28d28c8f312?hl=en);
+[Against the Darkness](https://www.poe2wiki.net/wiki/Against_the_Darkness)
+and [Grand Spectrum](https://www.poe2wiki.net/wiki/Grand_Spectrum) have
+important variant differences. Listings and snapshots are not completed sales.
+ExileDB's 1.0 pages cover [Mageblood](https://exiledb.com/uniques/mageblood),
+[Headhunter](https://exiledb.com/uniques/headhunter),
+[Temporalis](https://exiledb.com/uniques/temporalis),
+[Pragmatism](https://exiledb.com/uniques/pragmatism),
+[Kalandra's Touch](https://exiledb.com/uniques/kalandras-touch) and
+[Voices](https://exiledb.com/uniques/voices). These are not live prices.
+[Greater Essence of Haste](https://raiddex.com/en/path-of-exile-2/essences/greater-essence-of-haste)
+adds attack speed to eligible magic melee weapons. The
+[Greater Essence of the Body](https://raiddex.com/en/path-of-exile-2/essences/greater-essence-of-the-body)
+adds life to eligible magic boots. The
+[PoExile 1.0 boot guide](https://poexile.com/crafting/items/boots/) describes
+starting with movement speed and a resistance, and the
+[1.0 crafting guide](https://necrohorde.com/crafting) describes essences,
+the restrictions of corruption, and the risks of crafting. Prices, patch
+changes and individual item states must be checked before spending currency.
 
 For general item evaluation, [RaidDex's 1.0 guide](https://raiddex.com/en/path-of-exile-2/guides/how-to-evaluate-items)
 discusses base type, rolls, open affixes, corruption, and slot-specific stats.
 [Antewise's price-checking guide](https://antewise.com/path-of-exile-2/how-to-price-check-items/)
 recommends comparing a cluster of listings using the two or three relevant
 mods, rather than assuming an exact match or a single asking price proves
-value. The plugin does not check listings, open affixes, corruption, base
-defences, or weapon DPS, so it cannot make that determination itself.
+value. The plugin does not check listings or open affixes, and only checks
+corruption and item defences or DPS for specific rules; it cannot determine
+market value itself.
 
 Tier boundaries were checked against ExileDB's patch 1.0 data for
 [life by slot](https://exiledb.com/guides/max-life-by-slot),
@@ -218,6 +381,10 @@ tier with an overlapping roll is not automatically considered T1.
 poe.ninja's [API policy](https://poe.ninja/docs/api) explicitly excludes
 third-party use of its builds API. This plugin makes no API calls and does
 not attempt to reconstruct that API.
+
+NotTrash does not currently simulate your build, assess passive interactions,
+rank upgrades, or provide a step-by-step crafting planner. Its limited item
+comparisons and skill-bar hints are not a replacement for a build calculator.
 
 ## Development
 

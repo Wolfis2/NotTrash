@@ -7,5 +7,8 @@
   <ItemGroup>
     <Compile Include="..\AffixRules.cs" Link="AffixRules.cs" />
     <Compile Include="..\JewelRules.cs" Link="JewelRules.cs" />
+    <Compile Include="..\ItemInsights.cs" Link="ItemInsights.cs" />
+    <Compile Include="..\WeaponComparisons.cs" Link="WeaponComparisons.cs" />
+    <Compile Include="..\MouseWheelListener.cs" Link="MouseWheelListener.cs" />
   </ItemGroup>
 </Project>

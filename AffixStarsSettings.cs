@@ -21,6 +21,15 @@ public sealed class AffixStarsSettings : ISettings
     [Menu("Show in stash")]
     public ToggleNode ShowStash { get; set; } = new(true);
 
+    [Menu("Highlight supported unique rolls", "A small curated set only; a star is not a price.")]
+    public ToggleNode ShowUniques { get; set; } = new(true);
+
+    [Menu("Show hints and warnings", "Item hints, limited swap comparisons and a character resistance check; not a price or upgrade guarantee.")]
+    public ToggleNode ShowHints { get; set; } = new(true);
+
+    [Menu("Alt-hover gear comparison", "Hold Alt over identified gear to view limited comparisons, including unstarred items. Requires hints and stars to be enabled.")]
+    public ToggleNode AltCompare { get; set; } = new(true);
+
     [Menu("Star size (%)")]
     public RangeNode<int> StarScale { get; set; } = new(100, 70, 160);
 }

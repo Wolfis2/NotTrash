@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace AffixStars;
@@ -7,13 +8,19 @@ namespace AffixStars;
 public static partial class AffixRules
 {
     public enum Profile { LeagueStart, Levelling, Endgame, UberEndgame }
-    public readonly record struct Modifier(string Text, int Level);
+    public readonly record struct Modifier(string Text, int Level, bool WeaponLocal = false);
     public readonly record struct BaseStats(int Armour, int DamageMin, int DamageMax, int AttackTime, int? Quality);
     public sealed record Evaluation(int Stars, IReadOnlyList<string> Reasons);
 
     private static readonly HashSet<string> Gear = new(StringComparer.Ordinal)
     {
         "Body Armour", "Helmet", "Gloves", "Boots", "Belt", "Ring", "Amulet", "Shield", "Buckler"
+    };
+
+    public static string NormalizeItemClass(string itemClass) => itemClass switch
+    {
+        "TowerShield" or "CrestShield" or "Targe" => "Shield",
+        _ => itemClass
     };
 
     [GeneratedRegex(@"^\+(\d+) to maximum Life$", RegexOptions.IgnoreCase)]
@@ -85,6 +92,7 @@ public static partial class AffixRules
     public static string Match(string itemClass, string text, int modLevel)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
+        itemClass = NormalizeItemClass(itemClass);
         text = Normalize(text);
         if (Gear.Contains(itemClass))
         {
@@ -201,11 +209,14 @@ public static partial class AffixRules
         Evaluate(itemClass, isMagic, mods, baseStats, itemLevel, requiredLevel, profile).Stars;
 
     public static Evaluation Evaluate(string itemClass, bool isMagic, IEnumerable<Modifier> mods, BaseStats? baseStats = null,
-        int? itemLevel = null, int? requiredLevel = null, Profile profile = Profile.Endgame)
+        int? itemLevel = null, int? requiredLevel = null, Profile profile = Profile.Endgame,
+        bool? canCraft = null, IReadOnlyList<CraftAffix?> affixSides = null)
     {
+        itemClass = NormalizeItemClass(itemClass);
         if (itemClass is "Jewel" or "Time-Lost Jewel")
             return EvaluateJewel(itemClass == "Time-Lost Jewel", isMagic, mods, profile);
 
+        var modifiers = mods.ToArray();
         var useful = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var premium = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var recognised = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -227,7 +238,7 @@ public static partial class AffixRules
         var resistanceValues = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int movementSpeed = 0, flatArmour = 0, increasedArmour = 0;
         int flatDamageMin = 0, flatDamageMax = 0, increasedPhysical = 0, attackSpeed = 0, lifeValue = 0, meleeSkillLevels = 0;
-        foreach (var mod in mods)
+        foreach (var mod in modifiers)
         {
             if (string.IsNullOrWhiteSpace(mod.Text)) continue;
             string text = Normalize(mod.Text);
@@ -330,6 +341,13 @@ public static partial class AffixRules
         }
 
         int specialised = 0;
+        if (isMagic && itemClass == "Boots" && itemLevel >= 82 && canCraft == true &&
+            IsFastBootCraftBase(modifiers, affixSides))
+        {
+            specialised = 1;
+            reasons.Add("Crafting base: 30% movement speed and a strong resistance on item level 82+ boots.");
+            reasons.Add("Check the base and price before crafting; further rolls are random.");
+        }
         if (isMagic && itemClass == "Two Hand Sword" && itemLevel >= 82 && magicSwordPhysical &&
             baseStats is { DamageMin: > 0, DamageMax: > 0, AttackTime: >= 100 and <= 5000 } sword &&
             sword.DamageMax >= sword.DamageMin && sword.DamageMax < 10000 &&
@@ -445,6 +463,30 @@ public static partial class AffixRules
         reasons.AddRange(recognised.Values);
         if (itemLevel is >= 83) reasons.Add($"Item level {itemLevel}: cyan border, not an extra star.");
         return new Evaluation(stars, reasons);
+    }
+
+    private static bool IsFastBootCraftBase(IReadOnlyList<Modifier> mods, IReadOnlyList<CraftAffix?> sides)
+    {
+        if (mods.Count != 2 || sides == null || sides.Count != 2 ||
+            sides.Count(x => x == CraftAffix.Prefix) != 1 || sides.Count(x => x == CraftAffix.Suffix) != 1)
+            return false;
+        bool movement = false, resistance = false;
+        for (int i = 0; i < mods.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(mods[i].Text)) return false;
+            string text = Normalize(mods[i].Text);
+            var speed = Movement().Match(text);
+            if (sides[i] == CraftAffix.Prefix && speed.Success && Number(speed) == 30 && mods[i].Level == 65)
+                movement = true;
+            var resist = Resistance().Match(text);
+            if (sides[i] != CraftAffix.Suffix || !resist.Success) continue;
+            int value = Number(resist);
+            bool chaos = resist.Groups[2].Value.Equals("Chaos", StringComparison.OrdinalIgnoreCase);
+            resistance = chaos
+                ? (mods[i].Level == 68 && value is >= 20 and <= 23) || (mods[i].Level == 81 && value is >= 24 and <= 27)
+                : (mods[i].Level == 71 && value is >= 36 and <= 40) || (mods[i].Level == 82 && value is >= 41 and <= 45);
+        }
+        return movement && resistance;
     }
 
     private static int StrongLifeMinimum(string itemClass) => itemClass switch

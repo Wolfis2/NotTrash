@@ -38,6 +38,9 @@ public static partial class AffixRules
     [GeneratedRegex(@"^Damage Penetrates (\d+)% (Fire|Cold|Lightning) Resistance$", RegexOptions.IgnoreCase)]
     private static partial Regex JewelPenetration();
 
+    [GeneratedRegex(@"^\+1% to Maximum (Fire|Cold|Lightning) Resistance$", RegexOptions.IgnoreCase)]
+    private static partial Regex JewelMaximumResistance();
+
     [GeneratedRegex(@"^(\d+)% increased Effect of (Notable|Small) Passive Skills in Radius$", RegexOptions.IgnoreCase)]
     private static partial Regex JewelRadiusEffect();
 
@@ -69,6 +72,14 @@ public static partial class AffixRules
         int stars = isMagic ? 1 : Math.Min(3, best.Length - 1);
         var reasons = new List<string> { "Compatible jewel modifiers for the same build; price-check before selling." };
         reasons.AddRange(best.Select(r => r.Reason));
+        if (best.Any(r => r.Key == "minion damage"))
+            reasons.Add("Builds: minions, including Minion Army.");
+        else if (best.Any(r => r.Key == "damage with swords"))
+            reasons.Add("Builds: sword attacks, including Eviscerate.");
+        else if (best.Any(r => r.Key == "damage with bows"))
+            reasons.Add("Builds: bow attacks, including Deadeye.");
+        else if (best.Any(r => r.Key == "spell damage" || r.Key == "cast speed"))
+            reasons.Add("Builds: spellcasters; check damage types and skill tags.");
         return new Evaluation(stars, reasons);
     }
 
@@ -76,6 +87,11 @@ public static partial class AffixRules
     {
         if (text.Equals("Gain 1 Rage on Melee Hit", StringComparison.OrdinalIgnoreCase))
             return new("rage", text, JewelBuild.Melee, JewelDamage.All, false);
+
+        var maximumResistance = JewelMaximumResistance().Match(text);
+        if (maximumResistance.Success)
+            return new("maximum " + maximumResistance.Groups[1].Value.ToLowerInvariant() + " resistance",
+                text, JewelBuild.All, JewelDamage.All, false);
 
         var penetration = JewelPenetration().Match(text);
         if (penetration.Success && Number(penetration) is >= 6 and <= 9)
