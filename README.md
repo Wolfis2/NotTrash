@@ -1,7 +1,9 @@
-# Affix Stars
+# NotTrash
 
-A quiet, read-only ExCore2 overlay for identified magic and rare items in the
-open inventory and visible normal or guild stash. Pulsing yellow-to-red stars
+NotTrash is a read-only ExCore2 overlay for identified magic and rare items in the
+open inventory, equipped gear and visible normal or guild stash. Equipped
+gear is marked only while the inventory is open; weapon marks follow the
+active supported weapon set. Pulsing yellow-to-red stars
 flag recognised, potentially desirable affix combinations. A cyan border
 marks flagged items of item level 83 or above; their item level also appears
 in the corner where there is room. This is the item level, not the level
@@ -10,11 +12,32 @@ prices, or examine unique items.
 
 ## Use
 
-Put this repository in `ExileCore2\Plugins\Source\AffixStars`, restart ExCore2,
-and enable **Affix Stars** in plugin settings. Stars disappear when their
-inventory or stash closes. Open the ExCore menu (normally F12) to click
-**STARS ON/OFF** to the left of the inventory item grid; the setting is saved. The plugin
+Clone this repository into `ExileCore2\Plugins\Source\NotTrash`, restart ExCore2,
+and enable **NotTrash** in plugin settings. Stars disappear when their
+inventory or stash closes. Click the gold star icon above the inventory grid,
+beside HighlightedItems' default
+button. Hover over the icon for its current state; it dims when stars are
+hidden. Hover over an item's star badge to see the recognised rolls and
+combination rules that caused it to be flagged. The explanation is a
+screening rationale, not a price. The setting is saved. The plugin
 settings also offer a stash toggle and star size.
+
+### Valuation profiles
+
+Choose a profile in the plugin settings; **Endgame** is the default.
+
+* **Levelling:** keeps endgame signals and adds one-star campaign-gear
+  combinations, such as movement speed with life or resistance on magic
+  boots, and life with resistances on other gear. The thresholds depend on
+  the item's **required level** (up to 65), not its item level.
+* **League start:** adds similar early-gear combinations with higher
+  thresholds, as a rough screening aid for a fresh economy. It does not
+  know the league's age or current prices.
+* **Endgame:** uses the combinations below, including the more permissive
+  T2 life/resistance and physical-sword rules.
+* **Uber endgame:** only shows items with at least two endgame stars and
+  item level 82 or above. This is a strict heuristic; valuable lower-item-level
+  items or single-roll crafting bases may be hidden.
 
 **Stars are a screening heuristic, not a price.** Three stars do not
 guarantee an expensive item: base type, overall defences or damage, other
@@ -27,7 +50,8 @@ and the 1.0 mod levels and values below. They deliberately ignore implicits,
 socket effects, and unfamiliar/special modifiers; they are not a complete
 list of valuable affixes. A different game patch or stale ExCore data can
 change or prevent matches. The overlay has not been validated against every
-stash type or live game resolution.
+stash type or live game resolution. ExCore's untranslated
+`LocalPhysicalDamagePct` stat is recognised as local increased physical damage.
 
 ## Rules and research snapshot
 
@@ -51,7 +75,18 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   spirit is an exception and gets one star even with only those two stats.
   A magic item can be flagged for a single T1 life or movement roll, or a
   recognised amulet skill roll; otherwise it needs two recognised useful
-  stats including a premium roll.
+  stats including a premium roll, except for the combinations below.
+* A magic two-hand sword gets one star as a crafting base when it has item
+  level 82+, at least 140% local physical damage, and a base physical DPS
+  of at least 110. This includes T2 and some T3 physical rolls; missing
+  base data prevents this estimate. It is not a guarantee of trade value.
+* A rare piece with strong flat life and two different strong resistances
+  gets at least one star even without a T1 roll. Life minimums are 200 on
+  body armour, 140 on helmets and belts, 120 on boots, gloves and amulets,
+  100 on rings, and 160 on shields. At least one resistance must be
+  elemental at 36% or more; the other must be a different elemental
+  resistance at 36% or chaos at 20%. Rare boots also need 30% movement speed
+  for this exception.
 * Non-T1 life and resistance can contribute to the combination without
   contributing a star. Minimums are 100 life on boots, gloves and amulets,
   160 on body armour, 120 on helmets and belts, 80 on rings, and 130 on
@@ -59,11 +94,26 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   12% all-elemental resistance on rings and amulets. Other recognized
   premium mods count toward the combination. Duplicate stats count once;
   different amulet skill-level rolls also share one category.
-* Rare boots also require at least 30% movement speed. Boots with only three
+* Rare boots generally require at least 30% movement speed. As a one-star
+  exception, 25% movement boots can qualify with T1 life and two different
+  strong resistances (at least one elemental resistance at 36% or more; the
+  other at least 36% elemental or 16% chaos). Boots with only three
   recognized useful stats get at most one star. For example, 157 life and
   15% movement speed with weak suffixes get no star.
+* Rare body armour with estimated armour of at least 1,500, at least 38%
+  armour applying to elemental damage, and two supporting rolls (100 life,
+  25 strength, 31% elemental resistance, or 16% chaos resistance) gets at
+  least one star. Different resistances count separately.
+* Rare two-hand swords with at least +3 all Attack Skills, or +4 melee
+  skills, and estimated physical DPS of at least 450 get at least one star.
+  The +4 melee roll supports this combination but is not a premium roll on
+  its own. Both estimates use
+  component base values, quality and applicable local explicit modifiers;
+  they exclude runes and may therefore underestimate the displayed value.
+  Missing base or quality data prevents these two estimates from qualifying.
 * Eligible items receive up to three stars according to the number of
-  recognised premium rolls, not the number of all useful stats. For example,
+  recognised premium rolls, not the number of all useful stats, except for
+  the one-star combination rules above. For example,
   T1 life and two different T1 elemental resistances on body armour give
   three stars. A T1 intelligence roll on a sword contributes none. Lower-tier
   spell-skill amulet rolls are intentionally treated as premium exceptions.
@@ -78,6 +128,13 @@ Legionnaire 5.8%. These are ladder shares, not sales or player-wide shares.
 The [Eviscerate guide](https://maxroll.gg/poe2/build-guides/eviscerate-master-at-arms-build-guide)
 recommends high physical damage and melee levels on two-hand swords and
 life, resistance and armour on gear. The
+[weapon crafting guide](https://conquestcapped.com/guides/path-of-exile-2/weapon-crafting/)
+discusses combining physical damage, attack speed and skill levels. A
+[two-handed crafting guide](https://poexile.com/crafting/items/two-hand-physical/)
+also identifies 140–150% physical damage as a budget magic crafting base.
+[Maxroll's league-start guide](https://maxroll.gg/poe2/getting-started/comprehensive-league-start-leveling-guide)
+recommends movement speed, life and resistance combinations while levelling;
+the profile thresholds are plugin heuristics, not measured sale prices. The
 [Gas Arrow guide](https://ninthskygames.com/en/poe2/guides/blazing-vortex-infiltrator)
 describes projectile levels and damage on rares but uses a unique bow. This
 informed the narrow rules; it does not prove a rare's price or that every
@@ -91,7 +148,8 @@ targets defence, life and resistances. The
 values trap skill levels and high physical damage. These sources informed
 the combination filters, but the thresholds are plugin heuristics, not
 measured market prices. In particular, weapon base DPS and many defensive
-mods are not evaluated. The [item-level guide](https://raiddex.com/en/path-of-exile-2/guides/item-level)
+mods are not evaluated beyond the specific sword and armour combinations above.
+The [item-level guide](https://raiddex.com/en/path-of-exile-2/guides/item-level)
 reports that regular top-tier equipment mods unlock by item level 82; the
 83+ accent is a visual cue, not a claim that 83 unlocks a higher tier.
 
@@ -127,6 +185,6 @@ not attempt to reconstruct that API.
 With .NET 10, build against an ExCore2 installation:
 
 ```powershell
-dotnet build -p:exileCore2Package="C:\path\to\ExileCore2"
+dotnet build NotTrash.csproj -p:exileCore2Package="C:\path\to\ExileCore2"
 dotnet run --project Tests\AffixStars.Tests.csproj
 ```

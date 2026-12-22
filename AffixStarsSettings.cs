@@ -8,7 +8,14 @@ public sealed class AffixStarsSettings : ISettings
 {
     public ToggleNode Enable { get; set; } = new(true);
 
-    [Menu("Show stars", "Also toggled by the small button next to the inventory while the ExCore menu is open.")]
+    [Menu("Valuation profile", "Choose conservative heuristics for your stage; this does not query live prices.")]
+    public ListNode ValuationProfile { get; set; } = new()
+    {
+        Values = ["League start", "Levelling", "Endgame", "Uber endgame"],
+        Value = "Endgame"
+    };
+
+    [Menu("Show stars", "Also toggled by the star icon above the inventory grid.")]
     public ToggleNode ShowStars { get; set; } = new(true);
 
     [Menu("Show in stash")]

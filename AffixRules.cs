@@ -6,7 +6,10 @@ namespace AffixStars;
 
 public static partial class AffixRules
 {
+    public enum Profile { LeagueStart, Levelling, Endgame, UberEndgame }
     public readonly record struct Modifier(string Text, int Level);
+    public readonly record struct BaseStats(int Armour, int DamageMin, int DamageMax, int AttackTime, int? Quality);
+    public sealed record Evaluation(int Stars, IReadOnlyList<string> Reasons);
 
     private static readonly HashSet<string> Gear = new(StringComparer.Ordinal)
     {
@@ -52,11 +55,29 @@ public static partial class AffixRules
     [GeneratedRegex(@"^\+(\d+)% of Armour also applies to Elemental Damage$", RegexOptions.IgnoreCase)]
     private static partial Regex ArmourElemental();
 
+    [GeneratedRegex(@"^(\d+)% increased Armour$", RegexOptions.IgnoreCase)]
+    private static partial Regex IncreasedArmour();
+
+    [GeneratedRegex(@"^\+(\d+) to Armour$", RegexOptions.IgnoreCase)]
+    private static partial Regex FlatArmour();
+
+    [GeneratedRegex(@"^\+(\d+) to Strength$", RegexOptions.IgnoreCase)]
+    private static partial Regex Strength();
+
+    [GeneratedRegex(@"^\+(\d+) to Level of all Attack Skills$", RegexOptions.IgnoreCase)]
+    private static partial Regex AttackSkills();
+
     [GeneratedRegex(@"\[([^\[\]|]+)(?:\|([^\[\]]+))?\]")]
     private static partial Regex StatLink();
 
-    private static string Normalize(string text) =>
-        StatLink().Replace(text, match => match.Groups[2].Success ? match.Groups[2].Value : match.Groups[1].Value).Trim();
+    [GeneratedRegex(@"(?m)^<unknown LocalPhysicalDamagePct:(\d+)>\r?$", RegexOptions.IgnoreCase)]
+    private static partial Regex UnknownLocalPhysical();
+
+    private static string Normalize(string text)
+    {
+        text = StatLink().Replace(text, match => match.Groups[2].Success ? match.Groups[2].Value : match.Groups[1].Value).Trim();
+        return UnknownLocalPhysical().Replace(text, "$1% increased Physical Damage");
+    }
 
     public static string Match(string itemClass, string text, int modLevel)
     {
@@ -172,17 +193,99 @@ public static partial class AffixRules
         return null;
     }
 
-    public static int Score(string itemClass, bool isMagic, IEnumerable<Modifier> mods)
+    public static int Score(string itemClass, bool isMagic, IEnumerable<Modifier> mods, BaseStats? baseStats = null,
+        int? itemLevel = null, int? requiredLevel = null, Profile profile = Profile.Endgame) =>
+        Evaluate(itemClass, isMagic, mods, baseStats, itemLevel, requiredLevel, profile).Stars;
+
+    public static Evaluation Evaluate(string itemClass, bool isMagic, IEnumerable<Modifier> mods, BaseStats? baseStats = null,
+        int? itemLevel = null, int? requiredLevel = null, Profile profile = Profile.Endgame)
     {
         var useful = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var premium = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var recognised = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var reasons = new List<string>();
         bool magicAnchor = false;
         bool topAmuletSkills = false;
         bool topSpirit = false;
+        bool highElementalArmour = false;
+        bool goodElementalResistance = false;
+        bool goodAttackSkills = false;
+        bool strongLife = false;
+        bool magicSwordPhysical = false;
+        string attackSkillsText = null;
+        int elementalArmourPercent = 0;
+        var armourSupport = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var bootResistances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var strongResistances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var resistanceValues = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        int movementSpeed = 0, flatArmour = 0, increasedArmour = 0;
+        int flatDamageMin = 0, flatDamageMax = 0, increasedPhysical = 0, attackSpeed = 0, lifeValue = 0, meleeSkillLevels = 0;
         foreach (var mod in mods)
         {
             if (string.IsNullOrWhiteSpace(mod.Text)) continue;
             string text = Normalize(mod.Text);
+            foreach (var rawLine in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = rawLine.Trim();
+                var armour = FlatArmour().Match(line);
+                var armourPercent = IncreasedArmour().Match(line);
+                var elementalArmour = ArmourElemental().Match(line);
+                var life = Life().Match(line);
+                var strength = Strength().Match(line);
+                var resist = Resistance().Match(line);
+                var movement = Movement().Match(line);
+                var physical = Physical().Match(line);
+                var flat = FlatPhysical().Match(line);
+                var speed = AttackSpeed().Match(line);
+                var skills = AttackSkills().Match(line);
+                var meleeSkills = Skills().Match(line);
+                if (armour.Success) flatArmour += Number(armour);
+                if (armourPercent.Success) increasedArmour += Number(armourPercent);
+                if (elementalArmour.Success && Number(elementalArmour) >= 38)
+                {
+                    highElementalArmour = true;
+                    elementalArmourPercent = Math.Max(elementalArmourPercent, Number(elementalArmour));
+                }
+                if (life.Success && Number(life) >= 100) armourSupport.Add("life");
+                if (life.Success && Number(life) >= StrongLifeMinimum(itemClass)) strongLife = true;
+                if (life.Success) lifeValue = Math.Max(lifeValue, Number(life));
+                if (strength.Success && Number(strength) >= 25) armourSupport.Add("strength");
+                if (resist.Success)
+                {
+                    bool chaos = resist.Groups[2].Value.Equals("Chaos", StringComparison.OrdinalIgnoreCase);
+                    string element = resist.Groups[2].Value;
+                    resistanceValues[element] = Math.Max(resistanceValues.GetValueOrDefault(element), Number(resist));
+                    if (Number(resist) >= (chaos ? 16 : 31)) armourSupport.Add(element);
+                    if (Number(resist) >= (chaos ? 16 : 36)) bootResistances.Add(element);
+                    if (Number(resist) >= (chaos ? 20 : 36)) strongResistances.Add(element);
+                    if (!chaos && Number(resist) >= 36) goodElementalResistance = true;
+                }
+                if (movement.Success) movementSpeed = Math.Max(movementSpeed, Number(movement));
+                if (physical.Success) increasedPhysical += Number(physical);
+                if (physical.Success && ((Number(physical) is >= 140 and <= 154 && mod.Level == 60) ||
+                                         (Number(physical) is >= 155 and <= 169 && mod.Level == 75) ||
+                                         (Number(physical) is >= 170 and <= 179 && mod.Level == 82)))
+                    magicSwordPhysical = true;
+                if (flat.Success)
+                {
+                    flatDamageMin += Number(flat);
+                    flatDamageMax += int.Parse(flat.Groups[2].Value);
+                }
+                if (speed.Success) attackSpeed += Number(speed);
+                if (skills.Success && Number(skills) >= 3)
+                {
+                    goodAttackSkills = true;
+                    attackSkillsText = line;
+                }
+                if (meleeSkills.Success && meleeSkills.Groups[2].Value.Equals("Melee", StringComparison.OrdinalIgnoreCase) &&
+                    ((Number(meleeSkills) == 4 && mod.Level == 55) || (Number(meleeSkills) == 5 && mod.Level == 81)))
+                {
+                    goodAttackSkills = true;
+                    attackSkillsText = line;
+                }
+                if (meleeSkills.Success && meleeSkills.Groups[2].Value.Equals("Melee", StringComparison.OrdinalIgnoreCase))
+                    meleeSkillLevels = Math.Max(meleeSkillLevels, Number(meleeSkills));
+            }
             string match = Match(itemClass, text, mod.Level);
             string key = SupportKey(itemClass, text);
             if (itemClass == "Amulet" && match != null && Skills().IsMatch(text))
@@ -191,7 +294,12 @@ public static partial class AffixRules
             if (key == null) continue;
 
             useful.Add(key);
-            if (match == null) continue;
+            if (match == null)
+            {
+                recognised.TryAdd(key, $"{text} (supporting roll)");
+                continue;
+            }
+            recognised[key] = $"{text} ({match})";
             premium.Add(key);
             if (key is "life" or "movement" || (itemClass == "Amulet" && match.Contains("skills", StringComparison.OrdinalIgnoreCase)))
                 magicAnchor = true;
@@ -200,15 +308,126 @@ public static partial class AffixRules
             if (match == "T1 spirit") topSpirit = true;
         }
 
-        if (premium.Count == 0) return 0;
-        if (isMagic)
-            return magicAnchor || useful.Count >= 2 ? Math.Min(premium.Count, 2) : 0;
-        if (topAmuletSkills && topSpirit && useful.Count == 2) return 1;
-        if (useful.Count < 3 || (itemClass == "Boots" && !useful.Contains("movement")))
-            return 0;
-        if (itemClass == "Boots" && useful.Count < 4) return 1;
-        return Math.Min(premium.Count, 3);
+        int specialised = 0;
+        if (isMagic && itemClass == "Two Hand Sword" && itemLevel >= 82 && magicSwordPhysical &&
+            baseStats is { DamageMin: > 0, DamageMax: > 0, AttackTime: >= 100 and <= 5000 } sword &&
+            sword.DamageMax >= sword.DamageMin && sword.DamageMax < 10000 &&
+            (sword.DamageMin + sword.DamageMax) / 2.0 * 1000 / sword.AttackTime >= 110)
+        {
+            specialised = 1;
+            double baseDps = (sword.DamageMin + sword.DamageMax) / 2.0 * 1000 / sword.AttackTime;
+            reasons.Add($"Crafting base: item level {itemLevel}, {increasedPhysical}% physical, {baseDps:0} base physical DPS.");
+        }
+        if (!isMagic && Gear.Contains(itemClass) && strongLife && goodElementalResistance &&
+            strongResistances.Count >= 2 && (itemClass != "Boots" || movementSpeed >= 30))
+        {
+            specialised = 1;
+            reasons.Add("Strong life and two different strong resistances.");
+            if (itemClass == "Boots") reasons.Add($"{movementSpeed}% movement speed.");
+        }
+        if (!isMagic && baseStats is { Quality: >= 0 and <= 50 } stats)
+        {
+            double quality = 1 + stats.Quality.Value / 100.0;
+            double estimatedArmour = (stats.Armour + flatArmour) * (1 + increasedArmour / 100.0) * quality;
+            if (itemClass == "Body Armour" && stats.Armour is > 0 and < 10000 &&
+                highElementalArmour && armourSupport.Count >= 2 && estimatedArmour >= 1500)
+            {
+                specialised = 1;
+                reasons.Add($"About {estimatedArmour:0} armour; {elementalArmourPercent}% also applies to elemental damage.");
+                reasons.Add($"Supporting stats: {string.Join(", ", armourSupport)}.");
+            }
+            double physicalDps = ((stats.DamageMin + flatDamageMin + stats.DamageMax + flatDamageMax) / 2.0) *
+                (1 + increasedPhysical / 100.0) * quality * (stats.AttackTime > 0 ? 1000.0 / stats.AttackTime : 0) * (1 + attackSpeed / 100.0);
+            if (itemClass == "Two Hand Sword" && stats.DamageMin > 0 && stats.DamageMax >= stats.DamageMin &&
+                stats.DamageMax < 10000 && stats.AttackTime is >= 100 and <= 5000 && goodAttackSkills &&
+                physicalDps >= 450)
+            {
+                specialised = 1;
+                reasons.Add($"About {physicalDps:0} physical DPS before runes, with {attackSkillsText}.");
+            }
+        }
+
+        int stars;
+        if (premium.Count == 0) stars = specialised;
+        else if (isMagic) stars = Math.Max(specialised, magicAnchor || useful.Count >= 2 ? Math.Min(premium.Count, 2) : 0);
+        else if (topAmuletSkills && topSpirit && useful.Count == 2) stars = 1;
+        else if (itemClass == "Boots" && movementSpeed is >= 25 and < 30 &&
+                 premium.Contains("life") && goodElementalResistance && bootResistances.Count >= 2)
+        {
+            stars = 1;
+            reasons.Add($"{movementSpeed}% movement, T1 life and two strong resistances.");
+        }
+        else if (useful.Count < 3 || (itemClass == "Boots" && !useful.Contains("movement"))) stars = specialised;
+        else if (itemClass == "Boots" && useful.Count < 4) stars = 1;
+        else stars = Math.Min(premium.Count, 3);
+
+        if (profile is Profile.Levelling or Profile.LeagueStart && requiredLevel is >= 0 and <= 65)
+        {
+            bool leagueStart = profile == Profile.LeagueStart;
+            int lifeMin = requiredLevel <= 25 ? 20 : requiredLevel <= 45 ? 40 : 60;
+            int resistanceMin = requiredLevel <= 25 ? 11 : requiredLevel <= 45 ? 16 : 21;
+            int movementMin = requiredLevel <= 15 ? 10 : requiredLevel < 50 ? 15 : 25;
+            int physicalMin = requiredLevel <= 25 ? 50 : requiredLevel <= 45 ? 85 : 110;
+            int speedMin = requiredLevel <= 25 ? 8 : requiredLevel <= 45 ? 11 : 14;
+            if (leagueStart)
+            {
+                lifeMin += 10;
+                resistanceMin += 5;
+                movementMin += 5;
+                physicalMin += 15;
+            }
+            int resistanceCount = 0;
+            foreach (var value in resistanceValues.Values)
+                if (value >= resistanceMin) resistanceCount++;
+            bool earlyGear = Gear.Contains(itemClass) && lifeValue >= lifeMin &&
+                resistanceCount >= (isMagic || itemClass == "Boots" ? 1 : 2);
+            if (itemClass == "Boots")
+                earlyGear = movementSpeed >= movementMin &&
+                    (isMagic ? lifeValue >= lifeMin || resistanceCount >= 1 : earlyGear);
+            bool earlySword = itemClass == "Two Hand Sword" && increasedPhysical >= physicalMin &&
+                (attackSpeed >= speedMin || meleeSkillLevels >= 2) &&
+                (isMagic || flatDamageMin >= 4 && flatDamageMax >= 8);
+            if (earlyGear || earlySword)
+            {
+                stars = Math.Max(stars, 1);
+                reasons.Add($"{(leagueStart ? "League-start" : "Levelling")} combination for required level {requiredLevel}.");
+                if (earlySword)
+                    reasons.Add($"{increasedPhysical}% physical damage with {(attackSpeed >= speedMin ? $"{attackSpeed}% attack speed" : $"+{meleeSkillLevels} melee skills")}.");
+                else
+                {
+                    if (itemClass == "Boots") reasons.Add($"{movementSpeed}% movement speed.");
+                    if (lifeValue >= lifeMin) reasons.Add($"+{lifeValue} maximum life.");
+                    foreach (var (element, value) in resistanceValues)
+                        if (value >= resistanceMin) reasons.Add($"+{value}% {element} resistance.");
+                }
+            }
+        }
+        if (profile == Profile.UberEndgame && (itemLevel is not >= 82 || stars < 2))
+            stars = 0;
+
+        if (stars == 0) return new Evaluation(0, Array.Empty<string>());
+        reasons.Insert(0, $"Profile: {profile switch
+        {
+            Profile.LeagueStart => "League start",
+            Profile.Levelling => "Levelling",
+            Profile.Endgame => "Endgame",
+            Profile.UberEndgame => "Uber endgame",
+            _ => throw new ArgumentOutOfRangeException(nameof(profile))
+        }}.");
+        reasons.AddRange(recognised.Values);
+        if (itemLevel is >= 83) reasons.Add($"Item level {itemLevel}: cyan border, not an extra star.");
+        return new Evaluation(stars, reasons);
     }
+
+    private static int StrongLifeMinimum(string itemClass) => itemClass switch
+    {
+        "Body Armour" => 200,
+        "Helmet" or "Belt" => 140,
+        "Gloves" or "Boots" or "Amulet" => 120,
+        "Ring" => 100,
+        "Shield" or "Buckler" => 160,
+        _ => int.MaxValue
+    };
 
     private static string SupportKey(string itemClass, string text)
     {
