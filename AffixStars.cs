@@ -165,8 +165,22 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
     {
         if (item is not { Address: not 0 } || !item.TryGetComponent<Mods>(out var mods) ||
             !mods.Identified || mods.ItemRarity is not (ItemRarity.Magic or ItemRarity.Rare)) return;
-        var itemClass = GameController.Files.BaseItemTypes.Translate(item.Path)?.ClassName;
+        var baseType = GameController.Files.BaseItemTypes.Translate(item.Path);
+        var itemClass = baseType?.ClassName;
         if (string.IsNullOrEmpty(itemClass)) return;
+        if (itemClass == "Jewel")
+        {
+            if (string.IsNullOrWhiteSpace(baseType.BaseName))
+            {
+                if (_reportedMods.Add("<missing jewel base>"))
+                    LogMessage("NotTrash: jewel base name unavailable; jewel screening skipped.");
+                return;
+            }
+            if (baseType.BaseName.StartsWith("Time-Lost ", StringComparison.OrdinalIgnoreCase))
+                itemClass = "Time-Lost Jewel";
+            else if (baseType.BaseName is not ("Ruby" or "Emerald" or "Sapphire" or "Diamond"))
+                return;
+        }
         var affixes = new List<AffixRules.Modifier>();
         foreach (var mod in mods.ExplicitMods ?? [])
         {

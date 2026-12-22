@@ -19,6 +19,9 @@ public static partial class AffixRules
     [GeneratedRegex(@"^\+(\d+) to maximum Life$", RegexOptions.IgnoreCase)]
     private static partial Regex Life();
 
+    [GeneratedRegex(@"^\+(\d+) to maximum Mana$", RegexOptions.IgnoreCase)]
+    private static partial Regex Mana();
+
     [GeneratedRegex(@"^\+(\d+)% to (Fire|Cold|Lightning|Chaos) Resistance$", RegexOptions.IgnoreCase)]
     private static partial Regex Resistance();
 
@@ -200,6 +203,9 @@ public static partial class AffixRules
     public static Evaluation Evaluate(string itemClass, bool isMagic, IEnumerable<Modifier> mods, BaseStats? baseStats = null,
         int? itemLevel = null, int? requiredLevel = null, Profile profile = Profile.Endgame)
     {
+        if (itemClass is "Jewel" or "Time-Lost Jewel")
+            return EvaluateJewel(itemClass == "Time-Lost Jewel", isMagic, mods, profile);
+
         var useful = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var premium = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var recognised = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -213,6 +219,7 @@ public static partial class AffixRules
         bool strongLife = false;
         bool magicSwordPhysical = false;
         string attackSkillsText = null;
+        var helmetHybrids = new List<string>();
         int elementalArmourPercent = 0;
         var armourSupport = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var bootResistances = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -224,6 +231,7 @@ public static partial class AffixRules
         {
             if (string.IsNullOrWhiteSpace(mod.Text)) continue;
             string text = Normalize(mod.Text);
+            int hybridArmour = 0, hybridLife = 0, hybridMana = 0;
             foreach (var rawLine in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
                 string line = rawLine.Trim();
@@ -231,6 +239,7 @@ public static partial class AffixRules
                 var armourPercent = IncreasedArmour().Match(line);
                 var elementalArmour = ArmourElemental().Match(line);
                 var life = Life().Match(line);
+                var mana = Mana().Match(line);
                 var strength = Strength().Match(line);
                 var resist = Resistance().Match(line);
                 var movement = Movement().Match(line);
@@ -240,7 +249,11 @@ public static partial class AffixRules
                 var skills = AttackSkills().Match(line);
                 var meleeSkills = Skills().Match(line);
                 if (armour.Success) flatArmour += Number(armour);
-                if (armourPercent.Success) increasedArmour += Number(armourPercent);
+                if (armourPercent.Success)
+                {
+                    increasedArmour += Number(armourPercent);
+                    hybridArmour = Number(armourPercent);
+                }
                 if (elementalArmour.Success && Number(elementalArmour) >= 38)
                 {
                     highElementalArmour = true;
@@ -249,6 +262,8 @@ public static partial class AffixRules
                 if (life.Success && Number(life) >= 100) armourSupport.Add("life");
                 if (life.Success && Number(life) >= StrongLifeMinimum(itemClass)) strongLife = true;
                 if (life.Success) lifeValue = Math.Max(lifeValue, Number(life));
+                if (life.Success) hybridLife = Number(life);
+                if (mana.Success) hybridMana = Number(mana);
                 if (strength.Success && Number(strength) >= 25) armourSupport.Add("strength");
                 if (resist.Success)
                 {
@@ -286,6 +301,12 @@ public static partial class AffixRules
                 if (meleeSkills.Success && meleeSkills.Groups[2].Value.Equals("Melee", StringComparison.OrdinalIgnoreCase))
                     meleeSkillLevels = Math.Max(meleeSkillLevels, Number(meleeSkills));
             }
+            if (itemClass == "Helmet" &&
+                ((mod.Level == 78 && hybridArmour is >= 39 and <= 42 &&
+                  (hybridLife is >= 42 and <= 49 || hybridMana is >= 33 and <= 39)) ||
+                 (mod.Level == 60 && hybridArmour is >= 33 and <= 38 &&
+                  (hybridLife is >= 33 and <= 41 || hybridMana is >= 27 and <= 32))))
+                helmetHybrids.Add(text.Replace('\n', ';').Replace("\r", ""));
             string match = Match(itemClass, text, mod.Level);
             string key = SupportKey(itemClass, text);
             if (itemClass == "Amulet" && match != null && Skills().IsMatch(text))
@@ -324,6 +345,13 @@ public static partial class AffixRules
             specialised = 1;
             reasons.Add("Strong life and two different strong resistances.");
             if (itemClass == "Boots") reasons.Add($"{movementSpeed}% movement speed.");
+        }
+        if (!isMagic && itemClass == "Helmet" && premium.Contains("life") &&
+            premium.Contains("T1 armour applies to elemental damage") && helmetHybrids.Count > 0)
+        {
+            specialised = 1;
+            reasons.Add("T1 life and armour applies to elemental damage, with strong local hybrid armour.");
+            foreach (var hybrid in helmetHybrids) reasons.Add($"{hybrid} (supporting hybrid modifier)");
         }
         if (!isMagic && baseStats is { Quality: >= 0 and <= 50 } stats)
         {

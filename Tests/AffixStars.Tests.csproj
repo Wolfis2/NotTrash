@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\AffixRules.cs" Link="AffixRules.cs" />
+    <Compile Include="..\JewelRules.cs" Link="JewelRules.cs" />
   </ItemGroup>
 </Project>

@@ -127,6 +127,40 @@ ExpectScore("Amulet", false, 0,
     new("+120 to maximum Life", 54), new("+36% to Fire Resistance", 71), new("+19% to Chaos Resistance", 56));
 ExpectScore("Body Armour", false, 1,
     new("+200 to maximum Life", 75), new("+36% to Fire Resistance", 71), new("+36% to Cold Resistance", 71));
+AffixRules.Modifier[] helmet =
+[
+    new("40% increased [Armour|Armour]\n+48 to maximum Life", 78),
+    new("41% increased [Armour|Armour]\r\n+38 to maximum Mana", 78),
+    new("+163 to maximum Life", 65),
+    new("+42% of [Armour|Armour] also applies to [ElementalDamage|Elemental Damage]", 66),
+    new("+28% to Cold Resistance", 48),
+    new("+32 to Intelligence", 0)
+];
+ExpectScore("Helmet", false, 1, helmet);
+var helmetEvaluation = AffixRules.Evaluate("Helmet", false, helmet);
+string helmetReasons = string.Join(" | ", helmetEvaluation.Reasons);
+if (!helmetReasons.Contains("strong local hybrid armour") ||
+    !helmetReasons.Contains("40% increased Armour;+48 to maximum Life") ||
+    !helmetReasons.Contains("41% increased Armour;+38 to maximum Mana"))
+    throw new Exception($"Missing helmet explanation: {helmetReasons}");
+ExpectScore("Helmet", false, 1,
+    new("33% increased Armour\n+33 to maximum Life", 60), new("+160 to maximum Life", 65),
+    new("+38% of Armour also applies to Elemental Damage", 66));
+ExpectScore("Helmet", false, 0,
+    new("32% increased Armour\n+33 to maximum Life", 60), new("+160 to maximum Life", 65),
+    new("+38% of Armour also applies to Elemental Damage", 66));
+ExpectScore("Helmet", false, 0,
+    new("40% increased Armour", 78), new("+48 to maximum Life", 78),
+    new("+160 to maximum Life", 65), new("+38% of Armour also applies to Elemental Damage", 66));
+ExpectScore("Helmet", false, 0,
+    new("40% increased Armour\n+48 to maximum Life", 78), new("+159 to maximum Life", 60),
+    new("+38% of Armour also applies to Elemental Damage", 66));
+ExpectScore("Helmet", false, 0,
+    new("40% increased Armour\n+48 to maximum Life", 78), new("+160 to maximum Life", 65),
+    new("+37% of Armour also applies to Elemental Damage", 60));
+ExpectScore("Boots", false, 0,
+    new("40% increased Armour\n+48 to maximum Life", 78), new("+150 to maximum Life", 60),
+    new("+38% of Armour also applies to Elemental Damage", 66));
 ExpectScore("Boots", false, 1,
     new("+141 to maximum Life", 60), new("98% increased Armour", 75),
     new("25% increased Movement Speed", 46), new("51% reduced Freeze Duration on you", 0),
@@ -286,4 +320,58 @@ for (int i = 0; i < triple.Length; i++)
 if (stars != 3) throw new Exception($"Expected three stars for life and two resistances, got {stars}");
 ExpectScore("Body Armour", false, 3,
     new("+225 to maximum Life", 80), new("+41% to Fire Resistance", 82), new("+41% to Cold Resistance", 82));
+
+AffixRules.Modifier[] swordJewel =
+[
+    new("12% increased Damage with Swords", 1),
+    new("Gain 1 [Rage|Rage] on [Melee] [Hit]", 1)
+];
+ExpectScore("Jewel", true, 1, swordJewel);
+ExpectScore("Jewel", false, 1, swordJewel);
+ExpectScore("Jewel", false, 2,
+    new("12% increased Damage with Swords", 1), new("11% increased [Melee] Damage", 1),
+    new("Gain 1 [Rage|Rage] on [Melee] [Hit]", 1));
+ExpectScore("Jewel", false, 3,
+    new("12% increased [Spell] Damage", 1), new("10% increased [Cold] Damage", 1),
+    new("4% increased Cast Speed", 1), new("18% increased [CriticalDamageBonus|Critical Damage Bonus]", 1));
+ExpectScore("Jewel", true, 1, new("8% increased [Spell] Damage", 1), new("2% increased Cast Speed", 1));
+ExpectScore("Jewel", false, 2,
+    new("[Minion|Minions] deal 8% increased Damage", 1),
+    new("[Minion|Minions] have 4% increased [Attack] and Cast Speed", 1),
+    new("[Minion|Minions] have 16% increased [CriticalDamageBonus|Critical Damage Bonus]", 1));
+ExpectScore("Jewel", true, 1, new("8% increased Magnitude of Poison you inflict", 1), new("3% increased Attack Speed", 1));
+ExpectScore("Jewel", true, 1, new("Damage Penetrates 6% Cold Resistance", 1), new("12% increased Spell Damage", 1));
+ExpectScore("Jewel", true, 0, new("7% increased Spell Damage", 1), new("4% increased Cast Speed", 1));
+ExpectScore("Jewel", true, 0, new("8% increased Spell Damage", 1), new("1% increased Cast Speed", 1));
+ExpectScore("Jewel", false, 0, new("12% increased Damage with Swords", 1), new("12% increased Damage with Bows", 1));
+ExpectScore("Jewel", false, 0, new("12% increased Fire Damage", 1), new("12% increased Cold Damage", 1));
+ExpectScore("Jewel", false, 0, new("12% increased Spell Damage", 1), new("4% increased Attack Speed", 1));
+ExpectScore("Jewel", false, 0, new("12% increased Damage with Swords", 1), new("12% increased Damage with Swords", 1));
+ExpectScore("Jewel", false, 0, new("18% increased Critical Damage Bonus", 1), new("4% increased Attack Speed", 1));
+ExpectScore("Jewel", false, 0, new("Minions deal 12% increased Damage", 1), new("4% increased Cast Speed", 1));
+ExpectScore("Jewel", false, 0, new("12% increased Spell Damage while wielding a Staff", 1), new("4% increased Cast Speed", 1));
+foreach (var jewelProfile in new[] { AffixRules.Profile.LeagueStart, AffixRules.Profile.Levelling, AffixRules.Profile.Endgame })
+    ExpectProfile(jewelProfile, "Jewel", true, 1, 1, 1, swordJewel);
+ExpectProfile(AffixRules.Profile.UberEndgame, "Jewel", false, 1, 1, 0, swordJewel);
+ExpectProfile(AffixRules.Profile.UberEndgame, "Jewel", false, 1, 1, 2,
+    new("12% increased Damage with Swords", 1), new("12% increased Melee Damage", 1),
+    new("Gain 1 Rage on Melee Hit", 1));
+var explainedJewel = AffixRules.Evaluate("Jewel", true, swordJewel);
+if (!string.Join(" | ", explainedJewel.Reasons).Contains("Rage on Melee Hit"))
+    throw new Exception("Jewel explanation must identify the matching rolls.");
+ExpectScore("Time-Lost Jewel", true, 1,
+    new("Upgrades Radius to Medium", 1), new("16% increased Effect of Notable Passive Skills in Radius", 1));
+ExpectScore("Time-Lost Jewel", false, 2,
+    new("Upgrades Radius to Large\n25% reduced Effect of Small Passive Skills in Radius", 1),
+    new("24% increased Effect of Notable Passive Skills in Radius", 1),
+    new("16% increased Effect of Small Passive Skills in Radius", 1));
+ExpectScore("Time-Lost Jewel", false, 0,
+    new("12% increased Damage with Swords", 1), new("Gain 1 Rage on Melee Hit", 1));
+ExpectScore("Time-Lost Jewel", false, 0,
+    new("Upgrades Radius to Medium", 1), new("15% increased Effect of Notable Passive Skills in Radius", 1));
+ExpectProfile(AffixRules.Profile.UberEndgame, "Time-Lost Jewel", false, 1, 1, 0,
+    new("Upgrades Radius to Medium", 1), new("16% increased Effect of Notable Passive Skills in Radius", 1));
+ExpectProfile(AffixRules.Profile.UberEndgame, "Time-Lost Jewel", false, 1, 1, 2,
+    new("Upgrades Radius to Large", 1), new("16% increased Effect of Notable Passive Skills in Radius", 1),
+    new("16% increased Effect of Small Passive Skills in Radius", 1));
 Console.WriteLine("Affix rule tests passed.");

@@ -10,6 +10,9 @@ in the corner where there is room. This is the item level, not the level
 required to equip the item. It does not move items, send requests, query
 prices, or examine unique items.
 
+Identified magic and rare jewels are screened in the inventory and visible
+stash. Jewels socketed in the passive tree are not scanned.
+
 ## Use
 
 Clone this repository into `ExileCore2\Plugins\Source\NotTrash`, restart ExCore2,
@@ -35,9 +38,13 @@ Choose a profile in the plugin settings; **Endgame** is the default.
   know the league's age or current prices.
 * **Endgame:** uses the combinations below, including the more permissive
   T2 life/resistance and physical-sword rules.
-* **Uber endgame:** only shows items with at least two endgame stars and
+* **Uber endgame:** only shows equipment with at least two endgame stars and
   item level 82 or above. This is a strict heuristic; valuable lower-item-level
-  items or single-roll crafting bases may be hidden.
+  items or single-roll crafting bases may be hidden. Jewels instead require
+  three compatible recognized modifiers, with no item-level requirement.
+
+Jewels use the same combination thresholds for League Start, Levelling and
+Endgame; the more restrictive Uber rule is described below.
 
 **Stars are a screening heuristic, not a price.** Three stars do not
 guarantee an expensive item: base type, overall defences or damage, other
@@ -104,6 +111,28 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   armour applying to elemental damage, and two supporting rolls (100 life,
   25 strength, 31% elemental resistance, or 16% chaos resistance) gets at
   least one star. Different resistances count separately.
+* A rare helmet with T1 flat life, T1 armour applying to elemental damage,
+  and a T1 or T2 local armour-and-life or armour-and-mana hybrid modifier
+  gets at least one star. Each hybrid modifier counts once as support,
+  rather than treating its two lines as separate T1 affixes.
+* Regular Ruby, Emerald, Sapphire and Diamond jewels: at least two distinct,
+  compatible recognized modifiers, including an offensive roll, earn one
+  star. Examples include sword damage and Rage on melee hit, spell damage
+  and cast speed, and minion damage and minion attack/cast speed. Attack,
+  projectile, spell, physical and elemental damage, weapon-specific damage,
+  bleed/poison magnitude, elemental penetration, critical damage bonus,
+  speed and energy shield are recognized within selected 1.0 roll ranges.
+  Different weapon types, different elements and player/minion stats are
+  not assumed to be compatible. Rare jewels earn two stars for three
+  compatible rolls and three for four; magic jewels get at most one.
+  A 2% speed roll is accepted. These matches are not a complete list of
+  useful jewel combinations.
+* Time-Lost jewels use separate, limited rules: a Medium or Large radius
+  upgrade plus 16–24% increased effect of small or notable passives in
+  radius earns one star; both effects with the radius upgrade earn two.
+  Uber requires all three modifiers. Their value depends heavily on socket
+  position and allocated passives. Other Time-Lost combinations are not
+  evaluated. Jewel item level does not affect these rules.
 * Rare two-hand swords with at least +3 all Attack Skills, or +4 melee
   skills, and estimated physical DPS of at least 450 get at least one star.
   The +4 melee roll supports this combination but is not a premium roll on
@@ -152,6 +181,16 @@ mods are not evaluated beyond the specific sword and armour combinations above.
 The [item-level guide](https://raiddex.com/en/path-of-exile-2/guides/item-level)
 reports that regular top-tier equipment mods unlock by item level 82; the
 83+ accent is a visual cue, not a claim that 83 unlocks a higher tier.
+
+Jewel research uses [ExileDB's 1.0 jewel modifier pool](https://exiledb.com/mods/jewels)
+and [Time-Lost Ruby data](https://exiledb.com/bases/time-lost-ruby), alongside
+the [jewel guide](https://conquestcapped.com/guides/path-of-exile-2/best-jewels/)
+and [Eviscerate Knight guide](https://conquestcapped.com/guides/path-of-exile-2/eviscerate-knight-build/),
+which identifies sword damage and Rage on melee hit. The
+[Minion Army guide](https://maxroll.gg/poe2/build-guides/minion-army-infernalist-build-guide)
+identifies minion speed and critical damage. These are build-informed
+screening rules, not trade-price measurements; niche, conversion and other
+valuable combinations may be missed.
 
 For general item evaluation, [RaidDex's 1.0 guide](https://raiddex.com/en/path-of-exile-2/guides/how-to-evaluate-items)
 discusses base type, rolls, open affixes, corruption, and slot-specific stats.
