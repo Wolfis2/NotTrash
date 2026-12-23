@@ -460,7 +460,7 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
         {
             try
             {
-                if (mod.Translation is not { } text || string.IsNullOrWhiteSpace(text))
+                if (ReadModTranslation(mod) is not { } text || string.IsNullOrWhiteSpace(text))
                 {
                     if (_reportedMods.Add(mod.RawName ?? "<unknown swap mod>"))
                         LogMessage($"NotTrash: swap comparison skipped; modifier translation unavailable: {mod.RawName ?? "<unknown>"}");
@@ -476,6 +476,15 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
             }
         }
         return result;
+    }
+
+    private static string ReadModTranslation(ItemMod mod)
+    {
+        var stats = mod.ModRecord?.StatNames;
+        if (stats is { Length: > 0 } && stats[0] != null && stats.Skip(1).All(stat => stat == null) &&
+            AffixRules.TryTranslateKnownStat(stats[0].Key, mod.Values, out var text))
+            return text;
+        return mod.Translation;
     }
 
     private static (InventoryNameE Slot, string Label)[] ComparisonSlots(string itemClass) => itemClass switch
@@ -749,7 +758,7 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
             }
             try
             {
-                var text = mod.Translation;
+                var text = ReadModTranslation(mod);
                 if (text == null && _reportedMods.Add(mod.RawName ?? "<unknown>"))
                     LogMessage($"NotTrash: modifier translation unavailable: {mod.RawName ?? "<unknown>"}");
                 var record = mod.ModRecord;

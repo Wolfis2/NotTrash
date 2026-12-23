@@ -23,6 +23,19 @@ public static partial class AffixRules
         _ => itemClass
     };
 
+    public static bool TryTranslateKnownStat(string key, IReadOnlyList<int> values, out string text)
+    {
+        text = null;
+        if (key is not ("attack_skill_gem_level_+" or "armour_%_applies_to_fire_cold_lightning_damage"))
+            return false;
+        if (values is not { Count: 1 }) return true;
+        string value = values[0] >= 0 ? $"+{values[0]}" : values[0].ToString();
+        text = key == "attack_skill_gem_level_+"
+            ? $"{value} to Level of all Attack Skills"
+            : $"{value}% of Armour also applies to Elemental Damage";
+        return true;
+    }
+
     [GeneratedRegex(@"^\+(\d+) to maximum Life$", RegexOptions.IgnoreCase)]
     private static partial Regex Life();
 

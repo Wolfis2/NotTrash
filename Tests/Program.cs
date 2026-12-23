@@ -233,6 +233,22 @@ ExpectScoreWithBase("Two Hand Sword", 1, new(0, 79, 131, 800, 20),
 ExpectScoreWithBase("Two Hand Sword", 0, new(0, 79, 131, 800, 20),
     new("<unknown LocalPhysicalDamagePct:137>", 60), new("Adds 19 to 38 Physical Damage", 54),
     new("+3 to Level of all Melee Skills", 36));
+if (!AffixRules.TryTranslateKnownStat("attack_skill_gem_level_+", [3], out var attackSkills) ||
+    attackSkills != "+3 to Level of all Attack Skills" ||
+    !AffixRules.TryTranslateKnownStat("armour_%_applies_to_fire_cold_lightning_damage", [41], out var elementalArmour) ||
+    elementalArmour != "+41% of Armour also applies to Elemental Damage")
+    throw new Exception("Known stat keys must use their actual rolled values.");
+sword[5] = new(attackSkills, 72);
+ExpectScoreWithBase("Two Hand Sword", 1, new(0, 79, 131, 800, 20), sword);
+body[3] = new(elementalArmour, 66);
+body[4] = new("+27 to Strength", 55);
+ExpectScoreWithBase("Body Armour", 1, new(446, 0, 0, 0, 20), body);
+if (AffixRules.TryTranslateKnownStat("aura_skill_gem_level_+", [3], out _) ||
+    !AffixRules.TryTranslateKnownStat("attack_skill_gem_level_+", [], out var missingStat) ||
+    missingStat != null ||
+    !AffixRules.TryTranslateKnownStat("attack_skill_gem_level_+", [3, 4], out var extraStat) ||
+    extraStat != null)
+    throw new Exception("Unknown or incomplete stat values must not produce a known translation.");
 var goodSwordBase = new AffixRules.BaseStats(0, 79, 131, 800, 20);
 ExpectMagicSword(1, 82, goodSwordBase, new AffixRules.Modifier("<unknown LocalPhysicalDamagePct:140>", 60));
 ExpectMagicSword(1, 82, goodSwordBase, new AffixRules.Modifier("155% increased Physical Damage", 75));

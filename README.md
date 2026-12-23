@@ -148,6 +148,10 @@ list of valuable affixes. A different game patch or stale ExCore data can
 change or prevent matches. The overlay has not been validated against every
 stash type or live game resolution. ExCore's untranslated
 `LocalPhysicalDamagePct` stat is recognised as local increased physical damage.
+NotTrash uses the game's stat identifiers for attack skill levels and armour
+applied to elemental damage when ExCore mis-translates them after the 1.0.1
+patch. Other translations still depend on ExCore and may also be incorrect
+until it is updated; check important items and comparisons in game.
 
 ## Rules and research snapshot
 
