@@ -23,6 +23,128 @@ public static partial class AffixRules
         _ => itemClass
     };
 
+    public static Profile EffectiveProfile(Profile selected, int? characterLevel, bool autoLevelling) =>
+        autoLevelling && selected == Profile.Endgame && characterLevel is >= 1 and <= 80
+            ? Profile.Levelling : selected;
+
+    public static (int Minimum, int Maximum)? BestElementalResistanceTier(string element, int? itemLevel)
+    {
+        if (itemLevel is not >= 1) return null;
+        int first = element?.ToLowerInvariant() switch
+        {
+            "fire" => 12,
+            "lightning" => 13,
+            "cold" => 14,
+            _ => 0
+        };
+        if (first == 0) return null;
+        int tier = itemLevel >= 82 ? 7 : itemLevel >= 71 ? 6 : itemLevel >= 60 ? 5 :
+            itemLevel >= first + 36 ? 4 : itemLevel >= first + 24 ? 3 :
+            itemLevel >= first + 12 ? 2 : itemLevel >= first ? 1 : 0;
+        return (6 + tier * 5, 10 + tier * 5);
+    }
+
+    private static string ArmourBaseTag(IReadOnlyCollection<string> tags)
+    {
+        if (tags == null) return null;
+        var known = tags.Where(tag => tag is "str_armour" or "dex_armour" or "int_armour" or
+            "str_dex_armour" or "str_int_armour" or "dex_int_armour" or "str_dex_int_armour")
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return known.Length == 1 ? known[0] : null;
+    }
+
+    public static string ArmourBaseDefences(IReadOnlyCollection<string> tags) => ArmourBaseTag(tags) switch
+    {
+        "str_armour" => "Armour",
+        "dex_armour" => "Evasion",
+        "int_armour" => "Energy Shield",
+        "str_dex_armour" => "Armour and Evasion",
+        "str_int_armour" => "Armour and Energy Shield",
+        "dex_int_armour" => "Evasion and Energy Shield",
+        "str_dex_int_armour" => "Armour, Evasion and Energy Shield",
+        _ => null
+    };
+
+    private static string LevellingDefencePrefix(string itemClass, IReadOnlyCollection<string> tags,
+        int? itemLevel, IReadOnlyList<Modifier> mods)
+    {
+        if (itemClass is not ("Body Armour" or "Helmet" or "Gloves" or "Boots") || itemLevel is not >= 2)
+            return null;
+        string tag = ArmourBaseTag(tags);
+        string expected = tag switch
+        {
+            "str_armour" => "Armour",
+            "dex_armour" => "Evasion Rating",
+            "int_armour" => "Energy Shield",
+            "str_dex_armour" => "Armour and Evasion",
+            "str_int_armour" => "Armour and Energy Shield",
+            "dex_int_armour" => "Evasion and Energy Shield",
+            "str_dex_int_armour" => "Armour, Evasion and Energy Shield",
+            _ => null
+        };
+        if (expected == null) return null;
+        int tierLevel = itemLevel >= 75 && itemClass == "Body Armour" ? 75 :
+            itemLevel >= 65 ? 65 : itemLevel >= 60 ? 60 : itemLevel >= 54 ? 54 :
+            itemLevel >= 46 ? 46 : itemLevel >= (tag == "str_armour" ? 35 : 33)
+                ? (tag == "str_armour" ? 35 : 33) : itemLevel >= 16 ? 16 : 2;
+        var (min, max) = tierLevel switch
+        {
+            75 => (101, 110), 65 => (92, 100), 60 => (80, 91), 54 => (68, 79),
+            46 => (56, 67), 35 or 33 => (43, 55), 16 => (27, 42), _ => (15, 26)
+        };
+        foreach (var mod in mods)
+        {
+            if (mod.Level != tierLevel || string.IsNullOrWhiteSpace(mod.Text)) continue;
+            string line = Normalize(mod.Text);
+            var match = SwapDefencePercent().Match(line);
+            if (match.Success && match.Groups[2].Value.Equals("increased", StringComparison.OrdinalIgnoreCase) &&
+                match.Groups[3].Value.Equals(expected, StringComparison.OrdinalIgnoreCase) &&
+                Number(match) >= min && Number(match) <= max)
+                return line;
+        }
+        return null;
+    }
+
+    [GeneratedRegex(@"^Gain Deflection Rating equal to (\d+)% of Evasion Rating$", RegexOptions.IgnoreCase)]
+    private static partial Regex EvasionDeflection();
+
+    [GeneratedRegex(@"^(\d+)% increased Energy Shield Recharge Rate$", RegexOptions.IgnoreCase)]
+    private static partial Regex EnergyShieldRecharge();
+
+    private static string LevellingBootDefenceSuffix(IReadOnlyCollection<string> tags, int? itemLevel,
+        IReadOnlyList<Modifier> mods)
+    {
+        string tag = ArmourBaseTag(tags);
+        if (tag == null || itemLevel is not >= 1) return null;
+        int tierLevel = itemLevel >= 66 ? 66 : itemLevel >= 48 ? 48 :
+            itemLevel >= 36 ? 36 : itemLevel >= 16 ? 16 : 1;
+        bool armour = tag is "str_armour" or "str_dex_armour" or "str_int_armour" or "str_dex_int_armour";
+        bool evasion = tag is "dex_armour" or "str_dex_armour" or "dex_int_armour" or "str_dex_int_armour";
+        bool energyShield = tag is "int_armour" or "str_int_armour" or "dex_int_armour" or "str_dex_int_armour";
+        var (armourMin, armourMax) = tierLevel switch
+        {
+            66 => (38, 43), 48 => (32, 37), 36 => (26, 31), 16 => (20, 25), _ => (14, 19)
+        };
+        var (evasionMin, evasionMax) = tierLevel switch
+        {
+            66 => (21, 23), 48 => (18, 20), 36 => (15, 17), 16 => (12, 14), _ => (8, 11)
+        };
+        foreach (var mod in mods)
+        {
+            if (mod.Level != tierLevel || string.IsNullOrWhiteSpace(mod.Text)) continue;
+            string line = Normalize(mod.Text);
+            var a = ArmourElemental().Match(line);
+            var e = EvasionDeflection().Match(line);
+            var s = EnergyShieldRecharge().Match(line);
+            if ((armour && a.Success && Number(a) >= armourMin && Number(a) <= armourMax) ||
+                (evasion && e.Success && Number(e) >= evasionMin && Number(e) <= evasionMax) ||
+                (energyShield && tierLevel >= 48 && s.Success &&
+                 Number(s) >= (tierLevel == 66 ? 20 : 16) && Number(s) <= (tierLevel == 66 ? 23 : 19)))
+                return line;
+        }
+        return null;
+    }
+
     public static bool TryTranslateStatlessMod(string name, int? statCount, int? valueCount, out string text)
     {
         text = null;
@@ -269,7 +391,8 @@ public static partial class AffixRules
 
     public static Evaluation Evaluate(string itemClass, bool isMagic, IEnumerable<Modifier> mods, BaseStats? baseStats = null,
         int? itemLevel = null, int? requiredLevel = null, Profile profile = Profile.Endgame,
-        bool? canCraft = null, IReadOnlyList<CraftAffix?> affixSides = null)
+        bool? canCraft = null, IReadOnlyList<CraftAffix?> affixSides = null,
+        IReadOnlyCollection<string> baseTags = null)
     {
         itemClass = NormalizeItemClass(itemClass);
         if (itemClass is "Jewel" or "Time-Lost Jewel")
@@ -480,29 +603,56 @@ public static partial class AffixRules
                 movementMin += 5;
                 physicalMin += 15;
             }
+            if (itemLevel is >= 1)
+            {
+                int availableLife = itemLevel < 6 ? 10 : itemLevel < 16 ? 20 : itemLevel < 24 ? 30 :
+                    itemLevel < 33 ? 40 : itemLevel < 38 ? 60 : 80;
+                lifeMin = Math.Min(lifeMin, availableLife);
+            }
+            if (BestBootMovementSpeed(itemLevel) is int bestMovement)
+                movementMin = Math.Min(movementMin, bestMovement);
+            int ResistanceMinimum(string element) =>
+                BestElementalResistanceTier(element, itemLevel) is { } tier
+                    ? Math.Min(resistanceMin, tier.Minimum) : resistanceMin;
             int resistanceCount = 0;
-            foreach (var value in resistanceValues.Values)
-                if (value >= resistanceMin) resistanceCount++;
-            bool earlyGear = Gear.Contains(itemClass) && lifeValue >= lifeMin &&
+            foreach (var (element, value) in resistanceValues)
+                if (value >= ResistanceMinimum(element)) resistanceCount++;
+            string defencePrefix = LevellingDefencePrefix(itemClass, baseTags, itemLevel, modifiers);
+            string bootDefence = itemClass == "Boots"
+                ? LevellingBootDefenceSuffix(baseTags, itemLevel, modifiers) : null;
+            bool earlyGear = Gear.Contains(itemClass) && (lifeValue >= lifeMin || defencePrefix != null) &&
                 resistanceCount >= (isMagic || itemClass == "Boots" ? 1 : 2);
             if (itemClass == "Boots")
                 earlyGear = movementSpeed >= movementMin &&
-                    (isMagic ? lifeValue >= lifeMin || resistanceCount >= 1 : earlyGear);
+                    (isMagic ? lifeValue >= lifeMin || resistanceCount >= 1 || bootDefence != null : earlyGear);
             bool earlySword = itemClass == "Two Hand Sword" && increasedPhysical >= physicalMin &&
                 (attackSpeed >= speedMin || meleeSkillLevels >= 2) &&
                 (isMagic || flatDamageMin >= 4 && flatDamageMax >= 8);
-            if (earlyGear || earlySword)
+            bool earlyPhysicalWeapon = IsLevellingPhysicalWeapon(itemClass) &&
+                modifiers.Any(mod => IsTopLevellingPhysical(mod, itemLevel)) && attackSpeed >= speedMin;
+            bool earlyWand = itemClass == "Wand" && modifiers.Any(mod => IsTopLevellingWandSkill(mod, itemLevel)) &&
+                modifiers.Where(mod => !string.IsNullOrWhiteSpace(mod.Text))
+                    .SelectMany(mod => Normalize(mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    .Any(line => SwapIncreased().Match(line.Trim()) is { Success: true } match &&
+                        match.Groups[2].Value.Equals("increased", StringComparison.OrdinalIgnoreCase) &&
+                        match.Groups[3].Value.Equals("Cast Speed", StringComparison.OrdinalIgnoreCase) &&
+                        Number(match) >= 9);
+            if (earlyGear || earlySword || earlyPhysicalWeapon || earlyWand)
             {
                 stars = Math.Max(stars, 1);
                 reasons.Add($"{(leagueStart ? "League-start" : "Levelling")} combination for required level {requiredLevel}.");
-                if (earlySword)
+                if (earlySword || earlyPhysicalWeapon)
                     reasons.Add($"{increasedPhysical}% physical damage with {(attackSpeed >= speedMin ? $"{attackSpeed}% attack speed" : $"+{meleeSkillLevels} melee skills")}.");
+                else if (earlyWand)
+                    reasons.Add("Top available wand spell-skill level with cast speed; check that it applies to your spells.");
                 else
                 {
                     if (itemClass == "Boots") reasons.Add($"{movementSpeed}% movement speed.");
                     if (lifeValue >= lifeMin) reasons.Add($"+{lifeValue} maximum life.");
+                    if (defencePrefix != null) reasons.Add($"{defencePrefix} (matches the base's defence type).");
+                    if (bootDefence != null) reasons.Add($"{bootDefence} (matches the base's defence type).");
                     foreach (var (element, value) in resistanceValues)
-                        if (value >= resistanceMin) reasons.Add($"+{value}% {element} resistance.");
+                        if (value >= ResistanceMinimum(element)) reasons.Add($"+{value}% {element} resistance.");
                 }
             }
         }

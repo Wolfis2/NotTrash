@@ -226,6 +226,11 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
                     _skillBarEntries = null;
                     _skillBarRead = false;
                     _characterLevel = null;
+                    if (Settings.AutoLevelling && GameController.Player?.TryGetComponent<Player>(out var player) == true &&
+                        player.Level is > 0 and <= 100)
+                        _characterLevel = player.Level;
+                    if (Settings.AutoLevelling && !_characterLevel.HasValue && _reportedMods.Add("<character level>"))
+                        LogMessage("NotTrash: character level unavailable; automatic levelling screening is not active.");
                 }
                 if (IsOpen(inventory))
                 {
@@ -1014,15 +1019,20 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
             "Uber endgame" => AffixRules.Profile.UberEndgame,
             var value => throw new InvalidOperationException($"Unknown NotTrash valuation profile: {value}")
         };
+        profile = AffixRules.EffectiveProfile(profile, _characterLevel, Settings.AutoLevelling);
+        if (profile is AffixRules.Profile.Levelling or AffixRules.Profile.LeagueStart &&
+            itemClass is "Body Armour" or "Helmet" or "Gloves" or "Boots" &&
+            AffixRules.ArmourBaseDefences(baseType.Tags) == null && _reportedMods.Add("<armour base tags>"))
+            LogMessage("NotTrash: armour base tags unavailable or unsupported; base-specific levelling rules are skipped.");
         bool magic = mods.ItemRarity == ItemRarity.Magic;
         bool? canCraft = mods.IsMirrored ? false : item.TryGetComponent<Base>(out var itemBase)
             ? !itemBase.isCorrupted : null;
         var evaluation = mods.ItemRarity == ItemRarity.Unique
             ? Settings.ShowUniques ? AffixRules.EvaluateUnique(mods.UniqueName, itemClass, affixes) : new AffixRules.Evaluation(0, [])
             : AffixRules.Evaluate(itemClass, magic, affixes, baseStats, mods.ItemLevel, mods.RequiredLevel, profile,
-                canCraft, affixSides);
+                canCraft, affixSides, baseType.Tags);
         var crafting = Settings.ShowHints && !checkItemVisibility && mods.ItemRarity != ItemRarity.Unique
-            ? AffixRules.CraftingHints(itemClass, magic, affixes, affixSides, canCraft, mods.ItemLevel, baseStats)
+            ? AffixRules.CraftingHints(itemClass, magic, affixes, affixSides, canCraft, mods.ItemLevel, baseStats, baseType.Tags)
             : null;
         if (crafting is { Opportunity: false, Lines.Count: > 0 })
         {

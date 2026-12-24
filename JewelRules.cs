@@ -61,6 +61,9 @@ public static partial class AffixRules
     [GeneratedRegex(@"^\+1% to Maximum (Fire|Cold|Lightning) Resistance$", RegexOptions.IgnoreCase)]
     private static partial Regex JewelMaximumResistance();
 
+    [GeneratedRegex(@"^\+(\d+)% to (Fire|Cold|Lightning|Chaos) Resistance$", RegexOptions.IgnoreCase)]
+    private static partial Regex JewelResistance();
+
     [GeneratedRegex(@"^(\d+)% increased Effect of (Notable|Small) Passive Skills in Radius$", RegexOptions.IgnoreCase)]
     private static partial Regex JewelRadiusEffect();
 
@@ -119,6 +122,15 @@ public static partial class AffixRules
             return new("maximum " + maximumResistance.Groups[1].Value.ToLowerInvariant() + " resistance",
                 text, JewelBuild.All, JewelDamage.All, false);
 
+        var resistance = JewelResistance().Match(text);
+        if (resistance.Success)
+        {
+            string element = resistance.Groups[2].Value.ToLowerInvariant();
+            int amount = Number(resistance);
+            if (element == "chaos" ? amount is >= 3 and <= 7 : amount is >= 5 and <= 10)
+                return new(element + " resistance", text, JewelBuild.All, JewelDamage.All, false);
+        }
+
         var penetration = JewelPenetration().Match(text);
         if (penetration.Success && Number(penetration) is >= 6 and <= 9)
         {
@@ -172,6 +184,10 @@ public static partial class AffixRules
             case "cast speed": builds = JewelBuild.Spell; min = 2; max = 4; anchor = false; break;
             case "critical damage bonus": min = 12; max = 18; anchor = false; break;
             case "maximum energy shield": min = 12; max = 18; anchor = false; break;
+            case "amount of life leeched":
+                builds = JewelBuild.Attack; min = 8; max = 12; anchor = false; break;
+            case "life regeneration rate":
+                builds = JewelBuild.Player; min = 6; max = 9; anchor = false; break;
             default: return null;
         }
         return n >= min && n <= max ? new JewelRoll(name, text, builds, damage, anchor) : null;

@@ -881,8 +881,54 @@ public static partial class AffixRules
     public static bool IsPhysicalCraftWeapon(string itemClass) =>
         itemClass is "Two Hand Sword" or "Two Hand Axe" or "Two Hand Mace" or "Warstaff" or "Talisman";
 
+    private static bool IsLevellingPhysicalWeapon(string itemClass) =>
+        itemClass is "One Hand Sword" or "One Hand Axe" or "One Hand Mace" or "Spear" or "Dagger" or "Flail" or
+            "Two Hand Sword" or "Two Hand Axe" or "Two Hand Mace" or "Warstaff" or "Talisman" or "Bow" or "Crossbow";
+
+    private static bool IsTopLevellingPhysical(Modifier mod, int? itemLevel)
+    {
+        if (itemLevel is not >= 1 or >= 82 || string.IsNullOrWhiteSpace(mod.Text)) return false;
+        int tierLevel = itemLevel >= 75 ? 75 : itemLevel >= 60 ? 60 : itemLevel >= 46 ? 46 :
+            itemLevel >= 33 ? 33 : itemLevel >= 16 ? 16 : itemLevel >= 8 ? 8 : 1;
+        var (min, max) = tierLevel switch
+        {
+            75 => (155, 169), 60 => (135, 154), 46 => (110, 134), 33 => (85, 109),
+            16 => (65, 84), 8 => (50, 64), _ => (40, 49)
+        };
+        if (mod.Level != tierLevel) return false;
+        var match = Physical().Match(Normalize(mod.Text));
+        return match.Success && Number(match) >= min && Number(match) <= max;
+    }
+
+    private static bool IsTopLevellingWandSkill(Modifier mod, int? itemLevel)
+    {
+        if (itemLevel is not >= 1 or >= 80 || string.IsNullOrWhiteSpace(mod.Text)) return false;
+        var match = WandSpellSkills().Match(Normalize(mod.Text));
+        if (!match.Success) return false;
+        bool specific = match.Groups[2].Success;
+        int tier = specific
+            ? itemLevel >= 75 ? 75 : itemLevel >= 48 ? 48 : itemLevel >= 24 ? 24 : itemLevel >= 2 ? 2 : 0
+            : itemLevel >= 60 ? 60 : itemLevel >= 35 ? 35 : itemLevel >= 5 ? 5 : 0;
+        int levels = specific
+            ? tier == 75 ? 4 : tier == 48 ? 3 : tier == 24 ? 2 : 1
+            : tier == 60 ? 3 : tier == 35 ? 2 : 1;
+        return tier > 0 && mod.Level == tier && Number(match) == levels;
+    }
+
+    public static int? BestBootMovementSpeed(int? itemLevel) => itemLevel switch
+    {
+        >= 82 => 35,
+        >= 65 => 30,
+        >= 46 => 25,
+        >= 33 => 20,
+        >= 16 => 15,
+        >= 1 => 10,
+        _ => null
+    };
+
     public static CraftingAdvice CraftingHints(string itemClass, bool magic, IReadOnlyList<Modifier> mods,
-        IReadOnlyList<CraftAffix?> sides, bool? canCraft, int? itemLevel, BaseStats? baseStats = null)
+        IReadOnlyList<CraftAffix?> sides, bool? canCraft, int? itemLevel, BaseStats? baseStats = null,
+        IReadOnlyCollection<string> baseTags = null)
     {
         itemClass = NormalizeItemClass(itemClass);
         if (mods == null || itemLevel is not >= 1) return new(false, []);
@@ -891,21 +937,35 @@ public static partial class AffixRules
             .Select(x => x.Trim()).ToArray();
         bool physicalWeapon = IsPhysicalCraftWeapon(itemClass) && itemLevel >= 82 &&
             lines.Any(x => Physical().Match(x) is { Success: true } match && Number(match) >= 140);
+        bool levellingPhysical = IsLevellingPhysicalWeapon(itemClass) && mods.Any(m => IsTopLevellingPhysical(m, itemLevel));
+        bool levellingWand = itemClass == "Wand" && mods.Any(m => IsTopLevellingWandSkill(m, itemLevel));
         bool IsStrongWandSkill(string line) =>
             WandSpellSkills().Match(line) is { Success: true } match &&
             (match.Groups[2].Success ? Number(match) == 4 : Number(match) == 3);
         bool wand = magic && itemClass == "Wand" && itemLevel >= 80 &&
             lines.Any(IsStrongWandSkill);
-        bool fastBoots = magic && itemClass == "Boots" && itemLevel >= 46 &&
-            lines.Any(x => Movement().Match(x) is { Success: true } match && Number(match) >= 30) &&
+        int bestBootSpeed = BestBootMovementSpeed(itemLevel) ?? 0;
+        bool supportedBootSpeed = itemClass == "Boots" && bestBootSpeed > 0 &&
+            lines.Any(x => Movement().Match(x) is { Success: true } match &&
+                Number(match) <= bestBootSpeed && (Number(match) == bestBootSpeed || Number(match) >= 30));
+        bool fastBoots = magic && supportedBootSpeed &&
             !lines.Any(x => x.Contains("maximum Life", StringComparison.OrdinalIgnoreCase));
         bool skillAmulet = magic && itemClass == "Amulet" && itemLevel >= 82 &&
             lines.Any(x => Skills().Match(x) is { Success: true } match && Number(match) >= 3) &&
             !lines.Any(x => x.Contains("maximum Life", StringComparison.OrdinalIgnoreCase));
-        bool resistanceGear = magic && itemLevel >= 82 &&
-            itemClass is "Body Armour" or "Helmet" or "Gloves" or "Belt" or "Shield" or "Buckler" &&
-            lines.Any(x => Resistance().Match(x) is { Success: true } match && Number(match) >= 36 &&
-                !match.Groups[2].Value.Equals("Chaos", StringComparison.OrdinalIgnoreCase)) &&
+        bool IsSupportedResistance(string line)
+        {
+            var match = Resistance().Match(line);
+            if (!match.Success || match.Groups[2].Value.Equals("Chaos", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (itemLevel >= 82) return Number(match) >= 36;
+            var tier = BestElementalResistanceTier(match.Groups[2].Value, itemLevel);
+            return tier.HasValue && Number(match) >= tier.Value.Minimum && Number(match) <= tier.Value.Maximum;
+        }
+        bool resistanceBase = itemClass is "Body Armour" or "Helmet" or "Gloves" or "Belt" or "Shield" or "Buckler" ||
+            (itemLevel < 82 && itemClass is "Amulet" or "Ring");
+        bool hasSupportedResistance = resistanceBase && lines.Any(IsSupportedResistance);
+        bool resistanceGear = magic && hasSupportedResistance &&
             !lines.Any(x => x.Contains("maximum Life", StringComparison.OrdinalIgnoreCase));
         bool rareWeapon = !magic && physicalWeapon &&
             lines.Any(x => FlatPhysical().IsMatch(x)) &&
@@ -916,11 +976,26 @@ public static partial class AffixRules
         bool missingSpellDamage = !lines.Any(x => x.Contains("Spell Damage", StringComparison.OrdinalIgnoreCase));
         bool missingCastSpeed = !lines.Any(x => x.Contains("Cast Speed", StringComparison.OrdinalIgnoreCase));
         wand &= missingSpellDamage || missingCastSpeed;
-        if (!fastBoots && !skillAmulet && !resistanceGear && !rareWeapon && !magicWeapon && !wand) return new(false, []);
+        bool rareLifeGear = !magic && lines.Any(x => Life().IsMatch(x)) &&
+            (supportedBootSpeed ||
+             (itemClass == "Amulet" && itemLevel >= 82 &&
+              lines.Any(x => Skills().Match(x) is { Success: true } match && Number(match) >= 3)) ||
+             hasSupportedResistance);
+        bool rareWand = !magic && itemClass == "Wand" && itemLevel >= 80 &&
+            lines.Any(IsStrongWandSkill) && (!missingSpellDamage || !missingCastSpeed);
+        bool rareEarlyBoots = !magic && supportedBootSpeed && itemLevel < 65;
+        bool rareEarlyResistance = !magic && itemLevel < 82 && hasSupportedResistance;
+        bool rareEarlyWeapon = !magic && (levellingPhysical || levellingWand);
+        bool rarePhysicalFollowup = !magic && physicalWeapon && !rareWeapon &&
+            (!missingWeaponSpeed || !missingWeaponFlat);
+        bool rareFollowup = rareLifeGear || rareEarlyBoots || rareEarlyResistance || rareEarlyWeapon || rareWand || rarePhysicalFollowup;
+        if (!fastBoots && !skillAmulet && !resistanceGear && !rareWeapon && !magicWeapon && !wand &&
+            !(magic && (levellingPhysical || levellingWand)) && !rareFollowup)
+            return new(false, []);
         CraftingAdvice Unavailable(string text) => new(false, [new(text, InsightTone.Warning)]);
         if (canCraft == false) return Unavailable("Crafting restricted: item is corrupted or mirrored.");
         if (!canCraft.HasValue) return Unavailable("Crafting status unavailable; check corruption and mirrored status.");
-        if ((rareWeapon || magicWeapon) && !IsStrongPhysicalBase(baseStats))
+        if ((rareWeapon || magicWeapon || rarePhysicalFollowup) && !IsStrongPhysicalBase(baseStats))
             return Unavailable("Crafting base unavailable or too weak; check the weapon's base damage.");
         int limit = magic ? 1 : 3;
         if (sides == null || sides.Count != mods.Count || sides.Count == 0 ||
@@ -935,25 +1010,76 @@ public static partial class AffixRules
         bool HasElementalResistanceSuffix() =>
             mods.Select((mod, i) => (mod, i)).Any(x => sides[x.i] == CraftAffix.Suffix &&
                 Normalize(x.mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Any(line => Resistance().Match(line.Trim()) is { Success: true } match && Number(match) >= 36 &&
-                        !match.Groups[2].Value.Equals("Chaos", StringComparison.OrdinalIgnoreCase)));
+                    .Any(line => IsSupportedResistance(line.Trim())));
         bool HasWandSkillPrefix() =>
             mods.Select((mod, i) => (mod, i)).Any(x => sides[x.i] == CraftAffix.Prefix &&
                 Normalize(x.mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries)
                     .Any(line => IsStrongWandSkill(line.Trim())));
-        if ((fastBoots && !HasSide(Movement(), CraftAffix.Prefix, 30)) ||
+        bool HasLevellingPrefix(Func<Modifier, int?, bool> predicate) =>
+            mods.Select((mod, i) => (mod, i)).Any(x => sides[x.i] == CraftAffix.Prefix && predicate(x.mod, itemLevel));
+        if ((fastBoots && !HasSide(Movement(), CraftAffix.Prefix, Math.Min(bestBootSpeed, 30))) ||
             (skillAmulet && !HasSide(Skills(), CraftAffix.Suffix, 3)) ||
             (resistanceGear && !HasElementalResistanceSuffix()) ||
             (wand && !HasWandSkillPrefix()) ||
             ((rareWeapon || magicWeapon) && !HasSide(Physical(), CraftAffix.Prefix, 140)) ||
-            (rareWeapon && !HasSide(FlatPhysical(), CraftAffix.Prefix, 1)))
+            (rareWeapon && !HasSide(FlatPhysical(), CraftAffix.Prefix, 1)) ||
+            (rarePhysicalFollowup && !HasSide(Physical(), CraftAffix.Prefix, 140)) ||
+            (rareWand && !HasWandSkillPrefix()) ||
+            (levellingPhysical && !HasLevellingPrefix(IsTopLevellingPhysical)) ||
+            (levellingWand && !HasLevellingPrefix(IsTopLevellingWandSkill)) ||
+            (rareEarlyBoots && !HasSide(Movement(), CraftAffix.Prefix, Math.Min(bestBootSpeed, 30))) ||
+            (rareEarlyResistance && !HasElementalResistanceSuffix()) ||
+            (rareLifeGear && (!HasSide(Life(), CraftAffix.Prefix, 1) ||
+                (itemClass == "Boots" && !HasSide(Movement(), CraftAffix.Prefix, Math.Min(bestBootSpeed, 30))) ||
+                (itemClass == "Amulet" && !hasSupportedResistance && !HasSide(Skills(), CraftAffix.Suffix, 3)) ||
+                (itemClass != "Boots" && hasSupportedResistance && !HasElementalResistanceSuffix()))))
             return Unavailable("Crafting details unavailable; verify affix types in the advanced description.");
 
         var result = new List<InsightLine>();
-        if (fastBoots || skillAmulet || resistanceGear)
+        if ((fastBoots || resistanceGear) && itemLevel < 82)
+        {
+            result.Add(new(fastBoots
+                ? $"Movement speed is at or near the supported top roll for item level {itemLevel}; compare the base and your current boots."
+                : $"An elemental resistance is in the top ordinary tier for item level {itemLevel}; compare this item with your current gear.", InsightTone.Heading));
+            if (sides.Count == 1)
+                result.Add(new("Optional: an Orb of Augmentation adds one random modifier to this one-mod magic item.", InsightTone.Note));
+            result.Add(new("Optional: a Regal Orb makes it rare and adds a random modifier; existing modifiers remain.", InsightTone.Heading));
+            bool jewellery = itemClass is "Amulet" or "Ring";
+            bool smallerLife = jewellery || itemClass is "Boots" or "Gloves";
+            if (itemClass != "Ring" && itemLevel >= (smallerLife ? 36 : 43))
+                result.Add(new($"Alternative: Greater Essence of the Body adds {(smallerLife ? "100-119" : "120-139")} life; check eligibility, resulting level requirement and cost.", InsightTone.Note));
+            else if (itemLevel >= (smallerLife ? 30 : 36))
+                result.Add(new($"Alternative: Essence of the Body adds {(smallerLife ? "80-99" : "100-119")} life; check eligibility, resulting level requirement and cost.", InsightTone.Note));
+            else if (itemLevel >= (jewellery ? 4 : 12))
+                result.Add(new($"Alternative: Lesser Essence of the Body adds {(jewellery ? "20-29" : "30-39")} life; check eligibility, resulting level requirement and cost.", InsightTone.Note));
+            result.Add(new("After upgrading, recheck the rolls and any open affixes before spending more.", InsightTone.Warning));
+        }
+        else if (magic && (levellingPhysical || levellingWand))
+        {
+            result.Add(new(levellingWand
+                ? "This wand has a top available spell-skill level roll; check that it applies to your skills."
+                : "This weapon has a top available physical-damage tier; compare its base damage and speed with your current weapon.", InsightTone.Heading));
+            if (sides.Count == 1)
+                result.Add(new("Optional: an Orb of Augmentation adds one random modifier to this one-mod magic item.", InsightTone.Note));
+            result.Add(new("Optional: a Regal Orb makes it rare and adds a random modifier; existing modifiers remain.", InsightTone.Heading));
+            if (levellingWand && missingSpellDamage && itemLevel >= 6)
+                result.Add(new("Alternative: Lesser Essence of Sorcery adds 24-26% more spell damage; check eligibility, resulting level requirement and cost.", InsightTone.Note));
+            if (levellingWand && missingCastSpeed && itemLevel >= 12)
+                result.Add(new("Alternative: Lesser Essence of Alacrity adds 13-15% cast speed; check eligibility, resulting level requirement and cost.", InsightTone.Note));
+            if (levellingPhysical && missingWeaponFlat && itemLevel >= 6)
+            {
+                bool twoHanded = itemClass is "Two Hand Sword" or "Two Hand Axe" or "Two Hand Mace" or "Warstaff" or "Talisman" or "Crossbow";
+                result.Add(new($"Alternative: Lesser Essence of Abrasion adds {(twoHanded ? "5-8 to 9-14" : "4-6 to 7-11")} physical damage; check eligibility, resulting level requirement and cost.", InsightTone.Note));
+            }
+            if (levellingPhysical && missingWeaponSpeed && itemLevel >= (itemClass is "Bow" or "Crossbow" ? 8 : 17))
+                result.Add(new($"Alternative: Lesser Essence of Haste adds {(itemClass is "Bow" or "Crossbow" ? "8-10%" : "11-13%")} attack speed; check eligibility, resulting level requirement and cost.", InsightTone.Note));
+            result.Add(new("Choose at most one essence; recheck the rare item before spending more.", InsightTone.Warning));
+        }
+        else if (fastBoots || skillAmulet || resistanceGear)
         {
             string life = itemClass == "Gloves" || fastBoots || skillAmulet ? "100-119" : "120-139";
-            result.Add(new($"Greater Essence of the Body: {life} life when upgrading an eligible magic item to rare.", InsightTone.Heading));
+            result.Add(new($"Step 1: Greater Essence of the Body adds {life} life when upgrading an eligible magic item to rare.", InsightTone.Heading));
+            result.Add(new("Step 2: Recheck the rare item; if ordinary affix space remains, an Exalted Orb can add a random modifier.", InsightTone.Note));
         }
         else if (magicWeapon)
         {
@@ -979,9 +1105,33 @@ public static partial class AffixRules
             result.Add(new("Abyss bones can remove a modifier on a full item; verify desecration eligibility.", InsightTone.Loss));
             result.Add(new("Homogenising Exaltation uses an existing modifier type, not a chosen result; check tags and eligibility.", InsightTone.Note));
         }
-        result.Add(new("Check for an existing crafted modifier; it can prevent an essence from being used.", InsightTone.Warning));
+        else if (rareFollowup)
+        {
+            int prefixes = sides.Count(x => x == CraftAffix.Prefix);
+            int suffixes = sides.Count(x => x == CraftAffix.Suffix);
+            result.Add(new("Possible next stage: this rare item matches a supported starting combination; its craft history is unknown.", InsightTone.Heading));
+            result.Add(new("First check the current rolls, item value and your budget before spending more.", InsightTone.Note));
+            if (prefixes < 3 || suffixes < 3)
+            {
+                string available = prefixes == 3 ? "Only ordinary suffix slots appear open."
+                    : suffixes == 3 ? "Only ordinary prefix slots appear open."
+                    : "Ordinary prefix and suffix slots appear open.";
+                result.Add(new($"Optional next step: an Exalted Orb adds a random modifier. {available}", InsightTone.Heading));
+                result.Add(new("The modifier and tier are random; do not assume a desired resistance or other result. Recheck after each use.", InsightTone.Warning));
+                result.Add(new("Active Omens can change the outcome; check them and item eligibility before using currency.", InsightTone.Warning));
+            }
+            else
+            {
+                result.Add(new("Ordinary affix slots appear full; an Exalted Orb cannot add another modifier.", InsightTone.Note));
+                result.Add(new("An Orb of Annulment removes a random modifier, including a valuable one; stopping or selling may be safer.", InsightTone.Loss));
+            }
+        }
+        if (!rareFollowup)
+            result.Add(new("Check for an existing crafted modifier; it can prevent an essence from being used.", InsightTone.Warning));
+        if (ArmourBaseDefences(baseTags) is { } defences)
+            result.Add(new($"Base defences: {defences}. Random defensive rolls depend on the base and modifier groups.", InsightTone.Note));
         result.AddRange(CraftAffixOverview(magic, sides).Select(text => new InsightLine(text, InsightTone.Note)));
-        result.Add(new("Check affix groups, special mods, base value and currency cost first; no profit is guaranteed.", InsightTone.Warning));
+        result.Add(new("Check affix groups, special mods, equip requirements, base value and currency cost first; no profit is guaranteed.", InsightTone.Warning));
         return new(true, result);
     }
 }

@@ -15,6 +15,9 @@ public sealed class AffixStarsSettings : ISettings
         Value = "Endgame"
     };
 
+    [Menu("Automatic levelling screening", "Use levelling rules through character level 80 when the Endgame profile is selected.")]
+    public ToggleNode AutoLevelling { get; set; } = new(true);
+
     [Menu("Show stars", "Also toggles crafting markers; use the star button above the inventory grid.")]
     public ToggleNode ShowStars { get; set; } = new(true);
 

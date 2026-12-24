@@ -358,6 +358,85 @@ ExpectProfile(AffixRules.Profile.Levelling, "Ring", true, 20, 10, 1,
     new("+20 to maximum Life", 6), new("+11% to Fire Resistance", 12));
 ExpectProfile(AffixRules.Profile.LeagueStart, "Ring", true, 20, 10, 0,
     new("+20 to maximum Life", 6), new("+11% to Fire Resistance", 12));
+foreach (var profile in new[] { AffixRules.Profile.Levelling, AffixRules.Profile.LeagueStart })
+{
+    ExpectProfile(profile, "Boots", true, 1, 1, 1,
+        new("10% increased Movement Speed", 1), new("+6% to Fire Resistance", 1));
+    ExpectProfile(profile, "Helmet", true, 1, 1, 1,
+        new("+10 to maximum Life", 1), new("+6% to Cold Resistance", 1));
+    ExpectProfile(profile, "Ring", true, 6, 6, 1,
+        new("+20 to maximum Life", 6), new("+6% to Fire Resistance", 1));
+    ExpectProfile(profile, "Ring", true, 15, 15, 1,
+        new("+20 to maximum Life", 6), new("+11% to Cold Resistance", 14));
+}
+ExpectProfile(AffixRules.Profile.Endgame, "Boots", true, 1, 1, 0,
+    new("10% increased Movement Speed", 1), new("+6% to Fire Resistance", 1));
+if (AffixRules.EffectiveProfile(AffixRules.Profile.Endgame, 1, true) != AffixRules.Profile.Levelling ||
+    AffixRules.EffectiveProfile(AffixRules.Profile.Endgame, 80, true) != AffixRules.Profile.Levelling ||
+    AffixRules.EffectiveProfile(AffixRules.Profile.Endgame, 81, true) != AffixRules.Profile.Endgame ||
+    AffixRules.EffectiveProfile(AffixRules.Profile.Endgame, null, true) != AffixRules.Profile.Endgame ||
+    AffixRules.EffectiveProfile(AffixRules.Profile.Endgame, 0, true) != AffixRules.Profile.Endgame ||
+    AffixRules.EffectiveProfile(AffixRules.Profile.Endgame, 1, false) != AffixRules.Profile.Endgame ||
+    AffixRules.EffectiveProfile(AffixRules.Profile.UberEndgame, 1, true) != AffixRules.Profile.UberEndgame ||
+    AffixRules.EffectiveProfile(AffixRules.Profile.LeagueStart, 1, true) != AffixRules.Profile.LeagueStart)
+    throw new Exception("Automatic screening must use only a known low character level and respect explicit profiles and opt-out.");
+foreach (var (element, boundary) in new[] { ("Fire", 12), ("Lightning", 13), ("Cold", 14) })
+{
+    if (AffixRules.BestElementalResistanceTier(element, boundary - 1) != (6, 10) ||
+        AffixRules.BestElementalResistanceTier(element, boundary) != (11, 15) ||
+        AffixRules.BestElementalResistanceTier(element, boundary + 12) != (16, 20) ||
+        AffixRules.BestElementalResistanceTier(element, boundary + 24) != (21, 25) ||
+        AffixRules.BestElementalResistanceTier(element, boundary + 36) != (26, 30) ||
+        AffixRules.BestElementalResistanceTier(element, 60) != (31, 35) ||
+        AffixRules.BestElementalResistanceTier(element, 71) != (36, 40) ||
+        AffixRules.BestElementalResistanceTier(element, 82) != (41, 45))
+        throw new Exception($"Incorrect {element} resistance item-level tier boundaries.");
+}
+if (AffixRules.BestElementalResistanceTier("Chaos", 1).HasValue ||
+    AffixRules.BestElementalResistanceTier("Fire", null).HasValue ||
+    AffixRules.BestElementalResistanceTier("Fire", 0).HasValue)
+    throw new Exception("Unknown resistance tiers must not be inferred.");
+static int TaggedLevellingScore(string itemClass, int level, string[] tags, params AffixRules.Modifier[] mods) =>
+    AffixRules.Evaluate(itemClass, true, mods, itemLevel: level, requiredLevel: level,
+        profile: AffixRules.Profile.Levelling, baseTags: tags).Stars;
+AffixRules.Modifier[] energyHelmet = [new("15% increased Energy Shield", 2), new("+6% to Fire Resistance", 1)];
+if (TaggedLevellingScore("Helmet", 2, ["int_armour"], energyHelmet) != 1 ||
+    TaggedLevellingScore("Helmet", 2, ["str_armour"], energyHelmet) != 0 ||
+    TaggedLevellingScore("Helmet", 2, null, energyHelmet) != 0 ||
+    TaggedLevellingScore("Helmet", 2, ["str_armour", "int_armour"], energyHelmet) != 0 ||
+    TaggedLevellingScore("Helmet", 1, ["int_armour"], energyHelmet) != 0)
+    throw new Exception("Levelling defence screening must require the matching, unambiguous base tag and available tier.");
+if (TaggedLevellingScore("Body Armour", 33, ["str_dex_armour"],
+        new("43% increased Armour and Evasion", 33), new("+16% to Fire Resistance", 24)) != 1 ||
+    TaggedLevellingScore("Body Armour", 33, ["str_armour"],
+        new("43% increased Armour and Evasion", 33), new("+16% to Fire Resistance", 24)) != 0 ||
+    TaggedLevellingScore("Body Armour", 33, ["str_armour"],
+        new("43% increased Armour", 35), new("+16% to Fire Resistance", 24)) != 0 ||
+    TaggedLevellingScore("Body Armour", 35, ["str_armour"],
+        new("43% increased Armour", 35), new("+16% to Fire Resistance", 24)) != 1)
+    throw new Exception("Hybrid and pure armour defence tiers must use their own base tags and item-level boundaries.");
+AffixRules.Modifier[] armourBoots = [new("10% increased Movement Speed", 1),
+    new("+14% of Armour also applies to Elemental Damage", 1)];
+AffixRules.Modifier[] evasionBoots = [new("10% increased Movement Speed", 1),
+    new("Gain Deflection Rating equal to 8% of Evasion Rating", 1)];
+if (TaggedLevellingScore("Boots", 1, ["str_armour"], armourBoots) != 1 ||
+    TaggedLevellingScore("Boots", 1, ["str_dex_armour"], armourBoots) != 1 ||
+    TaggedLevellingScore("Boots", 1, ["int_armour"], armourBoots) != 0 ||
+    TaggedLevellingScore("Boots", 1, ["dex_armour"], evasionBoots) != 1 ||
+    TaggedLevellingScore("Boots", 1, ["str_dex_armour"], evasionBoots) != 1 ||
+    TaggedLevellingScore("Boots", 1, ["str_armour"], evasionBoots) != 0 ||
+    TaggedLevellingScore("Boots", 16, ["str_armour"],
+        new("15% increased Movement Speed", 16), new("+14% of Armour also applies to Elemental Damage", 1)) != 0 ||
+    TaggedLevellingScore("Boots", 16, ["str_armour"],
+        new("15% increased Movement Speed", 16), new("+20% of Armour also applies to Elemental Damage", 16)) != 1)
+    throw new Exception("Boot defence suffix screening must respect base tags and available tiers.");
+if (TaggedLevellingScore("Boots", 48, ["int_armour"],
+        new("25% increased Movement Speed", 46), new("16% increased Energy Shield Recharge Rate", 48)) != 1 ||
+    TaggedLevellingScore("Boots", 48, ["str_armour"],
+        new("25% increased Movement Speed", 46), new("16% increased Energy Shield Recharge Rate", 48)) != 0 ||
+    AffixRules.ArmourBaseDefences(["str_dex_armour"]) != "Armour and Evasion" ||
+    AffixRules.ArmourBaseDefences([]) != null)
+    throw new Exception("Energy shield suffixes and base descriptions must use matching readable tags.");
 ExpectProfile(AffixRules.Profile.Levelling, "Two Hand Sword", true, 45, 40, 1,
     new("85% increased Physical Damage", 33), new("11% increased Attack Speed", 22));
 ExpectProfile(AffixRules.Profile.Endgame, "Two Hand Sword", true, 45, 40, 0,
@@ -441,6 +520,20 @@ ExpectScore("Jewel", true, 1, new("8% increased Magnitude of Poison you inflict"
 ExpectScore("Jewel", true, 1, new("Damage Penetrates 6% Cold Resistance", 1), new("12% increased Spell Damage", 1));
 ExpectScore("Jewel", true, 1, new("12% increased Spell Damage", 1),
     new("+1% to [Maximum Fire Resistance|Maximum Fire Resistance]", 1));
+ExpectScore("Jewel", true, 1, new("12% increased Elemental Damage", 1),
+    new("9% increased amount of Life Leeched", 1));
+ExpectScore("Jewel", true, 1, new("12% increased Spell Damage", 1),
+    new("+10% to [Resistances|Fire Resistance]", 1));
+ExpectScore("Jewel", true, 1, new("12% increased Spell Damage", 1),
+    new("6% increased Life Regeneration rate", 1));
+ExpectScore("Jewel", true, 0, new("12% increased Spell Damage", 1),
+    new("9% increased amount of Life Leeched", 1));
+ExpectScore("Jewel", true, 0, new("12% increased Elemental Damage", 1),
+    new("7% increased amount of Life Leeched", 1));
+ExpectScore("Jewel", true, 0, new("12% increased Elemental Damage", 1),
+    new("+11% to Fire Resistance", 1));
+ExpectScore("Jewel", true, 0, new("+10% to Fire Resistance", 1),
+    new("9% increased amount of Life Leeched", 1));
 ExpectScore("Jewel", false, 2, new("Minions deal 12% increased Damage", 1),
     new("Minions have 4% increased Attack and Cast Speed", 1), new("+1% to Maximum Cold Resistance", 1));
 ExpectScore("Jewel", false, 0, new("+1% to Maximum Fire Resistance", 1), new("4% increased Attack Speed", 1));
@@ -1186,6 +1279,84 @@ var bootAdvice = AffixRules.CraftingHints("Boots", true, fastBoots, bootSides, t
 if (!bootAdvice.Opportunity || !string.Join(" ", bootAdvice.Lines.Select(x => x.Text)).Contains("100-119 life") ||
     bootAdvice.Lines[^1].Tone != AffixRules.InsightTone.Warning)
     throw new Exception("Fast boots should show the life essence and a caution.");
+if (!bootAdvice.Lines.Any(x => x.Text.Contains("Step 2") && x.Text.Contains("Exalted Orb")))
+    throw new Exception("The magic-boots panel must preview the optional random rare-item step.");
+foreach (var (level, speed) in new[] { (1, 10), (15, 10), (16, 15), (32, 15), (33, 20),
+             (45, 20), (46, 25), (64, 25), (65, 30), (81, 30), (82, 35) })
+{
+    var levellingBoots = AffixRules.CraftingHints("Boots", true,
+        [new($"{speed}% increased Movement Speed", level)], [AffixRules.CraftAffix.Prefix], true, level);
+    if (AffixRules.BestBootMovementSpeed(level) != speed || !levellingBoots.Opportunity)
+        throw new Exception($"Item level {level} boots with their {speed}% top speed must receive a crafting marker.");
+}
+var starterBoots = AffixRules.CraftingHints("Boots", true,
+    [new("10% increased Movement Speed", 1)], [AffixRules.CraftAffix.Prefix], true, 1);
+var starterText = string.Join(" ", starterBoots.Lines.Select(x => x.Text));
+if (!starterText.Contains("Orb of Augmentation") || !starterText.Contains("Regal Orb") ||
+    starterText.Contains("Essence of the Body") ||
+    AffixRules.BestBootMovementSpeed(null).HasValue || AffixRules.BestBootMovementSpeed(0).HasValue ||
+    AffixRules.CraftingHints("Boots", true, [new("15% increased Movement Speed", 16)],
+        [AffixRules.CraftAffix.Prefix], true, 1).Opportunity ||
+    AffixRules.CraftingHints("Boots", true, [new("10% increased Movement Speed", 1)],
+        [AffixRules.CraftAffix.Prefix], true, 16).Opportunity)
+    throw new Exception("Starter boots must use the item-level speed tier and avoid suggesting inapplicable essence steps.");
+var hybridStarter = AffixRules.CraftingHints("Boots", true,
+    [new("10% increased Movement Speed", 1)], [AffixRules.CraftAffix.Prefix], true, 1,
+    baseTags: ["str_dex_armour"]);
+if (!hybridStarter.Lines.Any(x => x.Text.Contains("Base defences: Armour and Evasion") &&
+        x.Text.Contains("depend on the base")))
+    throw new Exception("Crafting advice should describe a recognized base without promising a random modifier.");
+var lesserLifeBoots = AffixRules.CraftingHints("Boots", true,
+    [new("10% increased Movement Speed", 1)], [AffixRules.CraftAffix.Prefix], true, 12);
+var normalLifeBoots = AffixRules.CraftingHints("Boots", true,
+    [new("15% increased Movement Speed", 16)], [AffixRules.CraftAffix.Prefix], true, 30);
+if (!lesserLifeBoots.Lines.Any(x => x.Text.Contains("Lesser Essence of the Body") && x.Text.Contains("30-39")) ||
+    !normalLifeBoots.Lines.Any(x => x.Text.Contains("Essence of the Body") && x.Text.Contains("80-99")))
+    throw new Exception("Levelling essence options must respect item-level gates and verified life ranges.");
+var earlyRareBoots = AffixRules.CraftingHints("Boots", false,
+    [new("10% increased Movement Speed", 1), new("+5% to Fire Resistance", 1)],
+    [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix], true, 1);
+if (!earlyRareBoots.Opportunity || !earlyRareBoots.Lines.Any(x => x.Text.Contains("Exalted Orb")))
+    throw new Exception("Starter boots upgraded with a Regal Orb must retain their rare follow-up without requiring a life roll.");
+AffixRules.Modifier[] rareBoots = [new("30% increased Movement Speed", 65), new("+110 to maximum Life", 1),
+    new("+40% to Fire Resistance", 75)];
+AffixRules.CraftAffix?[] rareBootSides = [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix];
+var rareBootAdvice = AffixRules.CraftingHints("Boots", false, rareBoots, rareBootSides, true, 82);
+var rareBootText = string.Join(" ", rareBootAdvice.Lines.Select(x => x.Text));
+if (!rareBootAdvice.Opportunity || !rareBootText.Contains("Exalted Orb adds a random modifier") ||
+    !rareBootText.Contains("Recheck after each use") || !rareBootText.Contains("Omens") ||
+    rareBootText.Contains("Greater Essence of the Body") || rareBootText.Contains("craft history is unknown") == false)
+    throw new Exception("Rare fast life boots must show the optional random next step without assuming their history.");
+var prefixFullBoots = AffixRules.CraftingHints("Boots", false,
+    [.. rareBoots, new("+30 to maximum Mana", 1)],
+    [.. rareBootSides, AffixRules.CraftAffix.Prefix], true, 82);
+if (!prefixFullBoots.Lines.Any(x => x.Text.Contains("Only ordinary suffix slots")))
+    throw new Exception("A full prefix side must leave only ordinary suffixes as possible exalt outcomes.");
+var fullBoots = AffixRules.CraftingHints("Boots", false,
+    [.. rareBoots, new("+30 to maximum Mana", 1), new("+30% to Cold Resistance", 1), new("+30% to Lightning Resistance", 1)],
+    [.. rareBootSides, AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix, AffixRules.CraftAffix.Suffix], true, 82);
+if (!fullBoots.Opportunity || !fullBoots.Lines.Any(x => x.Text.Contains("cannot add another")) ||
+    !fullBoots.Lines.Any(x => x.Tone == AffixRules.InsightTone.Loss && x.Text.Contains("random modifier")) ||
+    fullBoots.Lines.Any(x => x.Text.Contains("Optional next step")))
+    throw new Exception("Full rare boots must not suggest an exalt and must disclose annulment risk.");
+if (AffixRules.CraftingHints("Boots", false, rareBoots, rareBootSides, false, 82).Opportunity ||
+    AffixRules.CraftingHints("Boots", false, rareBoots, rareBootSides, null, 82).Opportunity ||
+    AffixRules.CraftingHints("Boots", false, rareBoots, [AffixRules.CraftAffix.Suffix, .. rareBootSides.Skip(1)], true, 82).Opportunity ||
+    AffixRules.CraftingHints("Boots", false, [.. rareBoots, new("<unknown Mystery:1>", 1)],
+        [.. rareBootSides, AffixRules.CraftAffix.Suffix], true, 82).Opportunity ||
+    AffixRules.CraftingHints("Boots", false, [rareBoots[0], rareBoots[2]],
+        [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix], true, 82).Opportunity)
+    throw new Exception("Rare follow-up must reject restricted, unreadable, wrong-side or life-less items.");
+if (!AffixRules.CraftingHints("Amulet", false,
+        [new("+3 to Level of all Spell Skills", 75), new("+110 to maximum Life", 1)],
+        [AffixRules.CraftAffix.Suffix, AffixRules.CraftAffix.Prefix], true, 82).Opportunity ||
+    !AffixRules.CraftingHints("Helmet", false,
+        [new("+40% to Cold Resistance", 75), new("+120 to maximum Life", 1)],
+        [AffixRules.CraftAffix.Suffix, AffixRules.CraftAffix.Prefix], true, 82).Opportunity ||
+    !AffixRules.CraftingHints("Wand", false,
+        [new("+3 to Level of all Spell Skills", 75), new("42% more Spell Damage", 1)],
+        [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix], true, 80).Opportunity)
+    throw new Exception("Supported essence-based rare amulet, armour and wand paths must continue after upgrading.");
 var unknownBootAdvice = AffixRules.CraftingHints("Boots", true,
     [new("30% increased Movement Speed", 65), new("<unknown MysteryStat:1>", 75)], bootSides, true, 82);
 if (unknownBootAdvice.Opportunity || !unknownBootAdvice.Lines.Any(x => x.Text.Contains("unavailable")))
@@ -1252,9 +1423,41 @@ if (AffixRules.CraftingHints("Helmet", true, [new("+35% to Cold Resistance", 75)
         [AffixRules.CraftAffix.Suffix], true, 82).Opportunity ||
     AffixRules.CraftingHints("Helmet", true, [new("+40% to Fire Resistance", 75)],
         [AffixRules.CraftAffix.Prefix], true, 82).Opportunity ||
-    AffixRules.CraftingHints("Helmet", true, [new("+40% to Fire Resistance", 75)],
+    AffixRules.CraftingHints("Helmet", true, [new("+35% to Fire Resistance", 60)],
         [AffixRules.CraftAffix.Suffix], true, 81).Opportunity)
-    throw new Exception("Resistance crafting bases require a strong elemental suffix and sufficient item level.");
+    throw new Exception("Resistance crafting bases require a recognized strong elemental suffix.");
+foreach (var (gear, level, element, resistance, lifeRange) in new[]
+{
+    ("Helmet", 1, "Fire", 6, ""),
+    ("Helmet", 12, "Fire", 11, "30-39"),
+    ("Ring", 4, "Cold", 6, "20-29"),
+    ("Amulet", 30, "Lightning", 16, "80-99"),
+    ("Body Armour", 36, "Fire", 21, "100-119"),
+    ("Helmet", 43, "Fire", 21, "120-139"),
+    ("Ring", 43, "Cold", 21, "80-99")
+})
+{
+    AffixRules.Modifier[] resMods = [new($"+{resistance}% to {element} Resistance", level)];
+    var earlyAdvice = AffixRules.CraftingHints(gear, true, resMods, [AffixRules.CraftAffix.Suffix], true, level);
+    string earlyText = string.Join(" ", earlyAdvice.Lines.Select(x => x.Text));
+    if (!earlyAdvice.Opportunity || !earlyText.Contains("Regal Orb") ||
+        (lifeRange.Length > 0 && !earlyText.Contains(lifeRange)) ||
+        (lifeRange.Length == 0 && earlyText.Contains("Essence of the Body")) ||
+        (gear == "Ring" && earlyText.Contains("Greater Essence of the Body")))
+        throw new Exception($"Incorrect early crafting guidance for {gear} at item level {level}.");
+    var earlyRare = AffixRules.CraftingHints(gear, false, resMods, [AffixRules.CraftAffix.Suffix], true, level);
+    if (!earlyRare.Opportunity || !earlyRare.Lines.Any(x => x.Text.Contains("Exalted Orb")))
+        throw new Exception($"Rare {gear} must retain a cautious follow-up after the magic upgrade.");
+}
+if (AffixRules.CraftingHints("Helmet", true, [new("+6% to Fire Resistance", 1)],
+        [AffixRules.CraftAffix.Suffix], true, 12).Opportunity ||
+    !AffixRules.CraftingHints("Helmet", true, [new("+6% to Cold Resistance", 1)],
+        [AffixRules.CraftAffix.Suffix], true, 12).Opportunity ||
+    AffixRules.CraftingHints("Helmet", true, [new("+11% to Cold Resistance", 14)],
+        [AffixRules.CraftAffix.Suffix], true, 12).Opportunity ||
+    AffixRules.CraftingHints("Ring", true, [new("+6% to Fire Resistance", 1)],
+        [AffixRules.CraftAffix.Prefix], true, 1).Opportunity)
+    throw new Exception("Early resistance crafting must respect element-specific tiers and readable suffixes.");
 foreach (string skill in new[] { "+3 to Level of all Spell Skills", "+4 to Level of all Fire Spell Skills",
              "+4 to Level of all [Chaos|Chaos] Spell Skills", "+4 to Level of all Physical Spell Skills" })
 {
@@ -1290,13 +1493,68 @@ if (AffixRules.CraftingHints("Wand", true, [new("+3 to Level of all Fire Spell S
         prefixOnly, true, 80).Opportunity ||
     AffixRules.CraftingHints("Wand", true, [new("+4 to Level of all Fire Spell Skills", 75)],
         [AffixRules.CraftAffix.Suffix], true, 80).Opportunity ||
-    AffixRules.CraftingHints("Wand", true, [new("+3 to Level of all Spell Skills", 60)],
+    AffixRules.CraftingHints("Wand", true, [new("+2 to Level of all Spell Skills", 35)],
         prefixOnly, true, 79).Opportunity ||
     AffixRules.CraftingHints("Wand", false, [new("+3 to Level of all Spell Skills", 60)],
         prefixOnly, true, 80).Opportunity ||
     AffixRules.CraftingHints("Wand", true, [new("+3 to Level of all Spell Skills", 60)],
         prefixOnly, false, 80).Opportunity)
     throw new Exception("Wand crafting must reject weak, wrong-side, low-level, rare or restricted inputs.");
+foreach (var (level, skill, modLevel) in new[]
+{
+    (2, "+1 to Level of all Fire Spell Skills", 2),
+    (5, "+1 to Level of all Spell Skills", 5),
+    (24, "+2 to Level of all Cold Spell Skills", 24),
+    (35, "+2 to Level of all Spell Skills", 35),
+    (48, "+3 to Level of all Lightning Spell Skills", 48),
+    (60, "+3 to Level of all Spell Skills", 60),
+    (75, "+4 to Level of all Chaos Spell Skills", 75)
+})
+{
+    AffixRules.Modifier[] skillMod = [new(skill, modLevel)];
+    var levellingWandAdvice = AffixRules.CraftingHints("Wand", true, skillMod, prefixOnly, true, level);
+    if (!levellingWandAdvice.Opportunity || !levellingWandAdvice.Lines.Any(x => x.Text.Contains("Regal Orb")) ||
+        !AffixRules.CraftingHints("Wand", false, skillMod, prefixOnly, true, level).Lines.Any(x => x.Text.Contains("Exalted Orb")) ||
+        AffixRules.CraftingHints("Wand", true, skillMod, [AffixRules.CraftAffix.Suffix], true, level).Opportunity)
+        throw new Exception($"Levelling wand guidance failed at item level {level}.");
+}
+var earlyCaster = AffixRules.CraftingHints("Wand", true, [new("+1 to Level of all Fire Spell Skills", 2)],
+    prefixOnly, true, 12);
+if (!earlyCaster.Lines.Any(x => x.Text.Contains("Lesser Essence of Sorcery") && x.Text.Contains("24-26%")) ||
+    !earlyCaster.Lines.Any(x => x.Text.Contains("Lesser Essence of Alacrity") && x.Text.Contains("13-15%")) ||
+    AffixRules.CraftingHints("Wand", true, [new("+2 to Level of all Fire Spell Skills", 24)], prefixOnly, true, 23).Opportunity ||
+    AffixRules.CraftingHints("Wand", true, [new("+1 to Level of all Spell Skills", 5)], prefixOnly, false, 5).Opportunity)
+    throw new Exception("Early caster essence suggestions must use verified tiers, ranges and safety gates.");
+if (TaggedLevellingScore("Wand", 5, [],
+        new("+1 to Level of all Spell Skills", 5), new("9% increased Cast Speed", 1)) != 1 ||
+    TaggedLevellingScore("Wand", 5, [],
+        new("+2 to Level of all Spell Skills", 35), new("9% increased Cast Speed", 1)) != 0)
+    throw new Exception("Levelling caster stars must use an available skill tier and useful support.");
+foreach (var (level, tier, value) in new[] { (1, 1, 40), (8, 8, 50), (16, 16, 65),
+             (33, 33, 85), (46, 46, 110), (60, 60, 135), (75, 75, 155) })
+{
+    AffixRules.Modifier[] physical = [new($"{value}% increased Physical Damage", tier)];
+    var weaponAdvice = AffixRules.CraftingHints("Bow", true, physical, prefixOnly, true, level);
+    if (!weaponAdvice.Opportunity || !weaponAdvice.Lines.Any(x => x.Text.Contains("Regal Orb")) ||
+        !AffixRules.CraftingHints("Bow", false, physical, prefixOnly, true, level).Opportunity ||
+        AffixRules.CraftingHints("Bow", true, physical, [AffixRules.CraftAffix.Suffix], true, level).Opportunity)
+        throw new Exception($"Levelling physical-weapon guidance failed at item level {level}.");
+}
+var earlyBow = AffixRules.CraftingHints("Bow", true, [new("50% increased Physical Damage", 8)], prefixOnly, true, 8);
+var earlyTwoHand = AffixRules.CraftingHints("Two Hand Mace", true,
+    [new("65% increased Physical Damage", 16)], prefixOnly, true, 17);
+if (!earlyBow.Lines.Any(x => x.Text.Contains("4-6 to 7-11 physical damage")) ||
+    !earlyBow.Lines.Any(x => x.Text.Contains("8-10%") && x.Text.Contains("Haste")) ||
+    !earlyTwoHand.Lines.Any(x => x.Text.Contains("5-8 to 9-14 physical damage")) ||
+    !earlyTwoHand.Lines.Any(x => x.Text.Contains("11-13%") && x.Text.Contains("Haste")) ||
+    AffixRules.CraftingHints("Bow", true, [new("50% increased Physical Damage", 8)], prefixOnly, true, 7).Opportunity ||
+    AffixRules.CraftingHints("Wand", true, [new("40% increased Physical Damage", 1)], prefixOnly, true, 1).Opportunity)
+    throw new Exception("Early weapon guidance must respect class-specific essence values and physical tiers.");
+if (TaggedLevellingScore("Bow", 1, [],
+        new("40% increased Physical Damage", 1), new("8% increased Attack Speed", 1)) != 1 ||
+    TaggedLevellingScore("Bow", 1, [],
+        new("50% increased Physical Damage", 8), new("8% increased Attack Speed", 1)) != 0)
+    throw new Exception("Levelling weapon stars must not assume a physical tier above the item's level.");
 AffixRules.Modifier[] rareCraftSword = [new("155% increased Physical Damage", 75),
     new("Adds 20 to 40 Physical Damage", 60), new("+27 to Dexterity", 50)];
 var rareAdvice = AffixRules.CraftingHints("Two Hand Sword", false, rareCraftSword,

@@ -175,11 +175,22 @@ is unreadable, because its effect on ring bonuses is not modeled.
 ### Valuation profiles
 
 Choose a profile in the plugin settings; **Endgame** is the default.
+With **Automatic levelling screening** enabled (the default), Endgame uses
+Levelling rules while a readable character level is 1–80, including early maps. Turn the setting
+off to keep strict Endgame screening. Other explicitly selected profiles
+are not changed. If character level is unavailable, the selected profile
+remains active and the limitation is logged.
 
 * **Levelling:** keeps endgame signals and adds one-star campaign-gear
   combinations, such as movement speed with life or resistance on magic
-  boots, and life with resistances on other gear. The thresholds depend on
-  the item's **required level** (up to 65), not its item level.
+  boots, life or base defence with resistances on other gear, and selected
+  physical weapons and caster wands. Thresholds use the item's **required
+  level** (up to 65), with item-level-aware adjustments for early movement
+  speed, life and elemental resistance. Some physical-weapon, wand and local
+  defence rolls are checked against their available item-level tiers.
+  Armour, evasion and energy-shield combinations use the base's actual
+  defence tags when available; missing or unfamiliar tags skip those
+  base-specific rules. These are screening signals, not build-aware rankings.
 * **League start:** adds similar early-gear combinations with higher
   thresholds, as a rough screening aid for a fresh economy. It does not
   know the league's age or current prices.
@@ -283,8 +294,11 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   projectile, spell, physical and elemental damage, weapon-specific damage,
   bleed/poison magnitude, elemental penetration, critical damage bonus,
   speed and energy shield are recognized within selected 1.0 roll ranges.
-  A +1% maximum elemental resistance can support an otherwise compatible
-  offensive combination; it does not earn a star alone.
+  A +1% maximum elemental resistance, ordinary elemental or chaos resistance,
+  life regeneration rate, or increased amount of life leeched can support an
+  otherwise compatible offensive combination; none earns a star alone.
+  Increased life leech amount is matched with attacks, and is only useful if
+  the build actually has life leech.
   Different weapon types, different elements and player/minion stats are
   not assumed to be compatible. Rare jewels earn two stars for three
   compatible rolls and three for four; magic jewels get at most one.
@@ -319,15 +333,27 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   count, Mageblood's legacies, Grand Spectrum's jewel base and Pale Sovereign's
   Demand's affinities.
 * The crafting hammer covers a limited set of identified items, including
-  unstarred items: magic boots with at least 30% movement speed, magic amulets
-  with +3 or more to a recognized skill category, magic body armour, helmets,
-  gloves, belts and shields with a recognized elemental resistance suffix of
-  at least 36%; strong-base two-hand swords, axes, maces, quarterstaves and
-  talismans with at least 140% increased physical damage; and magic wands with
-  +3 all spell skills or +4 to a recognized elemental or physical spell skill.
-  The resistance and physical-weapon bases require item level 82 or above;
-  wands require item level 80 or above.
-  Eligible armour and jewellery without recognized life may suggest Greater
+  unstarred items. At low item levels, magic boots with the best available
+  ordinary movement speed are marked, as are supported armour and jewellery
+  with a top available ordinary elemental resistance suffix. Supported
+  physical weapons with a top available local physical-damage prefix and
+  wands with top available spell-skill levels can also receive a hammer.
+  Matching rare items have cautious follow-up advice, even when a random
+  Regal result did not add life.
+  Item-level breakpoints for ordinary boot movement speed are 1/16/33/46/65/82
+  for 10/15/20/25/30/35% respectively. Elemental resistance tier thresholds
+  differ by element. Existing higher-level rules also cover magic boots with
+  at least 30% movement, +3 skill amulets, strong resistance armour,
+  strong-base two-handed physical weapons and high-skill wands.
+  Early crafting panels suggest optional Augmentation or Regal steps and
+  selected Lesser, regular or Greater Body essences where appropriate.
+  Supported levelling weapons may also show Lesser Abrasion/Haste or
+  Sorcery/Alacrity alternatives, with class-specific amounts.
+  Item level is used as a conservative suggestion gate, **not** a claim
+  that it is the game's minimum for that essence. Applying a modifier can
+  raise the item's required level: check eligibility, level requirements,
+  your build and currency cost first.
+  Eligible higher-level armour and jewellery without recognized life may suggest Greater
   Essence of the Body. Eligible magic physical weapons without recognized flat
   physical damage or attack speed can show Greater Essence of Abrasion or
   Haste as alternatives. Eligible wands can show Greater Essence of Sorcery
@@ -335,6 +361,11 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   modifier is not recognized. Weapon base and spell type matter.
   Choosing an essence can prevent a later Perfect Essence while a crafted
   modifier remains; check the item's crafted modifiers and the current game rules.
+  For supported rare follow-ups, the panel describes a possible random Exalted
+  Orb while ordinary affix space appears open, or warns when the item appears
+  full. Recheck after each step; active Omens, blocked modifier groups and
+  special item states can change eligibility or the result. The plugin
+  does not know the item's crafting history.
 * For a strong-base rare supported two-handed weapon with physical percentage and flat
   physical rolls but no recognized attack-skill levels, the panel describes
   Perfect Essence of Battle, suffix-restricted removal, Abyss bones and
@@ -344,11 +375,19 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
 * Crafting suggestions require a readable, uncorrupted, unmirrored item and
   readable, translated explicit affixes with plausible metadata. They do not identify all
   modifier groups, hidden modifiers, special states, existing desecrated
-  modifiers, prices, or whether the exact currency is usable. Verify all of
+  modifiers, prices, or whether the exact currency is usable. Base-specific
+  defensive screening uses supported actual base tags, not a complete
+  simulation of every base's affix pool. Verify all of
   these in game and price-check the base, currency and alternatives first.
   The hammer is not a comprehensive crafting scanner. Its currency descriptions
   follow PoE2DB's 1.0 pages for
-  [Body](https://poe2db.tw/us/Greater_Essence_of_the_Body),
+  [Lesser Body](https://poe2db.tw/us/Lesser_Essence_of_the_Body),
+  [Body](https://poe2db.tw/us/Essence_of_the_Body),
+  [Greater Body](https://poe2db.tw/us/Greater_Essence_of_the_Body),
+  [Lesser Abrasion](https://poe2db.tw/us/Lesser_Essence_of_Abrasion),
+  [Lesser Haste](https://poe2db.tw/us/Lesser_Essence_of_Haste),
+  [Lesser Sorcery](https://poe2db.tw/us/Lesser_Essence_of_Sorcery),
+  [Lesser Alacrity](https://poe2db.tw/us/Lesser_Essence_of_Alacrity),
   [Haste](https://poe2db.tw/us/Greater_Essence_of_Haste),
   [Abrasion](https://poe2db.tw/us/Greater_Essence_of_Abrasion),
   [Sorcery](https://poe2db.tw/us/Greater_Essence_of_Sorcery),
@@ -400,6 +439,21 @@ also identifies 140–150% physical damage as a budget magic crafting base.
 [Maxroll's league-start guide](https://maxroll.gg/poe2/getting-started/comprehensive-league-start-leveling-guide)
 recommends movement speed, life and resistance combinations while levelling;
 the profile thresholds are plugin heuristics, not measured sale prices. The
+[movement speed](https://poe2database.com/mods/movement-velocity),
+[life](https://poe2database.com/mods/increased-life),
+[fire](https://poe2database.com/mods/fire-resistance),
+[cold](https://poe2database.com/mods/cold-resistance) and
+[lightning](https://poe2database.com/mods/lightning-resistance) tier tables
+inform the early-game thresholds. Base-sensitive defence examples include
+[pure energy shield](https://poe2database.com/mods/local-energy-shield-percent),
+[armour and evasion](https://poe2database.com/mods/local-armour-and-evasion),
+[armour applying to elemental damage](https://poe2database.com/mods/armour-applies-to-elemental-damage)
+and [evasion applying to deflection](https://poe2database.com/mods/evasion-applies-to-deflection).
+The [physical weapon](https://poe2database.com/mods/local-physical-damage-percent),
+[wand spell skill](https://poe2database.com/mods/global-increase-spell-skill-gem-level-weapon-prefix)
+and [elemental spell skill](https://poe2database.com/mods/global-increase-fire-spell-skill-gem-level-weapon-prefix)
+tables inform the supported levelling weapon paths.
+The
 [Gas Arrow guide](https://ninthskygames.com/en/poe2/guides/blazing-vortex-infiltrator)
 describes projectile levels and damage on rares but uses a unique bow. This
 informed the narrow rules; it does not prove a rare's price or that every
@@ -428,7 +482,9 @@ identifies minion speed and critical damage. These are build-informed
 screening rules, not trade-price measurements; niche, conversion and other
 valuable combinations may be missed.
 [Maximum resistance sources](https://vaal.tools/mechanics/maximum_resistances/)
-list the three elemental +1% jewel suffixes.
+list the three elemental +1% jewel suffixes. The
+[Ruby modifier pool](https://poe2db.tw/us/Ruby) lists the supported leech,
+regeneration and ordinary resistance ranges.
 
 Selected unique ranges were checked against ExileDB's 1.0 pages for
 [Ingenuity](https://exiledb.com/uniques/ingenuity),
@@ -506,7 +562,7 @@ third-party use of its builds API. This plugin makes no API calls and does
 not attempt to reconstruct that API.
 
 NotTrash does not currently simulate your build, comprehensively assess passive
-interactions, rank upgrades, or provide a step-by-step crafting planner. Its limited item
+interactions, rank upgrades, or provide a comprehensive crafting planner. Its limited item
 comparisons and skill-bar hints are not a replacement for a build calculator.
 
 ## Development
