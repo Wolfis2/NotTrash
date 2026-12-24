@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -17,6 +18,40 @@ public static partial class AffixRules
     public readonly record struct ResistanceProjection(string Name, int? Effective, int? Uncapped);
     public readonly record struct AttributeProjection(string Name, int Current, int? DirectChange);
     public enum CraftAffix { Prefix, Suffix }
+
+    public static PointF? InsightPanelPosition(RectangleF item, RectangleF? gameTooltip, SizeF panel, SizeF screen)
+    {
+        if (panel.Width <= 0 || panel.Height <= 0 || panel.Width > screen.Width || panel.Height > screen.Height)
+            return null;
+
+        const float gap = 8;
+        var xs = new List<float> { item.Right + gap, item.Left - panel.Width - gap, item.Left, item.Right - panel.Width };
+        var ys = new List<float> { item.Top, item.Bottom + gap, item.Top - panel.Height - gap, item.Bottom - panel.Height };
+        if (gameTooltip is { } tip)
+        {
+            xs.AddRange([tip.Right + gap, tip.Left - panel.Width - gap, tip.Left, tip.Right - panel.Width]);
+            ys.AddRange([tip.Bottom + gap, tip.Top - panel.Height - gap, tip.Top, tip.Bottom - panel.Height]);
+        }
+        xs.AddRange([0, screen.Width - panel.Width]);
+        ys.AddRange([0, screen.Height - panel.Height]);
+
+        PointF? best = null;
+        float bestDistance = float.PositiveInfinity;
+        foreach (float x in xs)
+        foreach (float y in ys)
+        {
+            var bounds = new RectangleF(Math.Clamp(x, 0, screen.Width - panel.Width),
+                Math.Clamp(y, 0, screen.Height - panel.Height), panel.Width, panel.Height);
+            if (bounds.IntersectsWith(item) || (gameTooltip is { } obstacle && bounds.IntersectsWith(obstacle))) continue;
+            float dx = Math.Max(0, Math.Max(item.Left - bounds.Right, bounds.Left - item.Right));
+            float dy = Math.Max(0, Math.Max(item.Top - bounds.Bottom, bounds.Top - item.Bottom));
+            float distance = dx * dx + dy * dy;
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            best = bounds.Location;
+        }
+        return best;
+    }
 
     public static bool IsSocketedSkillGemPath(string path)
     {

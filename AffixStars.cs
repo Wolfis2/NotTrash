@@ -961,6 +961,7 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
         bool jewelCompare = itemClass == "Jewel" && mods.ItemRarity is ItemRarity.Magic or ItemRarity.Rare;
         var affixes = new List<AffixRules.Modifier>();
         var affixSides = new List<AffixRules.CraftAffix?>();
+        var jewelDiagnostics = altTarget && itemClass == "Jewel" ? new List<string>() : null;
         var explicitMods = mods.ExplicitMods;
         bool affixReadError = false;
         foreach (var mod in explicitMods ?? [])
@@ -987,6 +988,18 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
                     ModType.Suffix => AffixRules.CraftAffix.Suffix,
                     _ => null
                 });
+                if (jewelDiagnostics != null)
+                {
+                    try
+                    {
+                        var statNames = record?.StatNames?.Where(stat => stat != null).Select(stat => stat.Key) ?? [];
+                        jewelDiagnostics.Add($"{modName}: {text ?? "<unavailable>"}; stats: {string.Join(", ", statNames)}; values: {string.Join(", ", mod.Values ?? [])}");
+                    }
+                    catch (Exception ex)
+                    {
+                        LogError($"NotTrash: could not read jewel diagnostic details for {modName}: {ex.Message}");
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -1034,6 +1047,12 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
         var crafting = Settings.ShowHints && !checkItemVisibility && mods.ItemRarity != ItemRarity.Unique
             ? AffixRules.CraftingHints(itemClass, magic, affixes, affixSides, canCraft, mods.ItemLevel, baseStats, baseType.Tags)
             : null;
+        if (altTarget && itemClass == "Jewel" && evaluation.Stars == 0)
+        {
+            string details = string.Join(" | ", jewelDiagnostics ?? []);
+            if (_reportedMods.Add($"<jewel screening {details}>"))
+                LogMessage($"NotTrash: unstarred jewel screening ({profile}): {details}. {evaluation.NotFlaggedReason}");
+        }
         if (crafting is { Opportunity: false, Lines.Count: > 0 })
         {
             string reason = crafting.Lines[0].Text;
@@ -1452,28 +1471,13 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
                 rows.Sum(r => ImGui.CalcTextSize(r, false, textWidth).Y + ImGui.GetStyle().ItemSpacing.Y) +
                 reasons.Skip(1).Count(r => r.Tone == AffixRules.InsightTone.Heading) *
                     (ImGui.GetStyle().ItemSpacing.Y + 1) + 32;
-            var positions = new[]
-            {
-                new Vector2(item.Right + 8, item.Y),
-                new Vector2(item.X - width - 8, item.Y),
-                new Vector2(item.X, item.Y + item.Height + 8),
-                new Vector2(item.X, item.Y - height - 8),
-                Vector2.Zero,
-                new Vector2(screen.X - width, 0),
-                new Vector2(0, screen.Y - height),
-                new Vector2(screen.X - width, screen.Y - height)
-            };
-            Vector2? position = null;
-            foreach (var candidate in positions)
-            {
-                var clamped = new Vector2(Math.Clamp(candidate.X, 0, Math.Max(0, screen.X - width)),
-                    Math.Clamp(candidate.Y, 0, Math.Max(0, screen.Y - height)));
-                var bounds = new RectangleF(clamped.X, clamped.Y, width, height);
-                if (Intersects(bounds, item) || (gameTooltip is { } tip && Intersects(bounds, tip))) continue;
-                position = clamped;
-                break;
-            }
-            var target = position ?? new Vector2(Math.Max(0, screen.X - width), 0);
+            var itemBounds = new System.Drawing.RectangleF(item.X, item.Y, item.Width, item.Height);
+            System.Drawing.RectangleF? tooltipBounds = gameTooltip is { } gameTip
+                ? new System.Drawing.RectangleF(gameTip.X, gameTip.Y, gameTip.Width, gameTip.Height) : null;
+            var position = AffixRules.InsightPanelPosition(itemBounds, tooltipBounds,
+                new System.Drawing.SizeF(width, height), new System.Drawing.SizeF(screen.X, screen.Y));
+            var target = position is { } point ? new Vector2(point.X, point.Y)
+                : new Vector2(Math.Max(0, screen.X - width), 0);
             ImGui.SetNextWindowPos(target, ImGuiCond.Always);
             if (ImGui.BeginTooltip())
             {

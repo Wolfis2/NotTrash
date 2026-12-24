@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Linq;
 using System.Threading;
 using AffixStars;
@@ -33,6 +34,35 @@ static void ExpectProfile(AffixRules.Profile profile, string itemClass, bool mag
     int actual = AffixRules.Score(itemClass, magic, mods, itemLevel: itemLevel, requiredLevel: requiredLevel, profile: profile);
     if (actual != expected) throw new Exception($"{profile} {itemClass}: expected {expected} stars, got {actual}");
 }
+
+static RectangleF ExpectPanel(RectangleF item, RectangleF? tooltip, SizeF panel, SizeF screen)
+{
+    var position = AffixRules.InsightPanelPosition(item, tooltip, panel, screen)
+        ?? throw new Exception("Expected a clear on-screen panel position.");
+    var bounds = new RectangleF(position, panel);
+    if (bounds.Left < 0 || bounds.Top < 0 || bounds.Right > screen.Width || bounds.Bottom > screen.Height ||
+        bounds.IntersectsWith(item) || (tooltip is { } tip && bounds.IntersectsWith(tip)))
+        throw new Exception($"Panel intersects an obstacle or is off-screen: {bounds}");
+    return bounds;
+}
+
+var panelScreen = new SizeF(1366, 768);
+var panelSize = new SizeF(185, 180);
+var normalItem = new RectangleF(400, 300, 50, 50);
+var normalPanel = ExpectPanel(normalItem, null, panelSize, panelScreen);
+if (normalPanel.Location != new PointF(458, 300)) throw new Exception("Panel should normally appear beside the item.");
+var stashItem = new RectangleF(90, 125, 70, 30);
+var stashTooltip = new RectangleF(160, 0, 420, 220);
+var stashPanel = ExpectPanel(stashItem, stashTooltip, panelSize, panelScreen);
+if (stashPanel.Top != 228 || stashPanel.Left > stashItem.Right)
+    throw new Exception($"Stash panel should appear nearby below the tooltip, not in a distant corner: {stashPanel}");
+var inventoryItem = new RectangleF(1250, 350, 48, 48);
+var inventoryTooltip = new RectangleF(1000, 250, 230, 200);
+var inventoryPanel = ExpectPanel(inventoryItem, inventoryTooltip, panelSize, panelScreen);
+if (inventoryPanel.Top != 458) throw new Exception($"Inventory panel should appear nearby below the tooltip: {inventoryPanel}");
+if (AffixRules.InsightPanelPosition(normalItem, new RectangleF(0, 0, 1366, 768), panelSize, panelScreen) != null ||
+    AffixRules.InsightPanelPosition(normalItem, null, new SizeF(1400, 100), panelScreen) != null)
+    throw new Exception("An impossible placement must not be reported as clear.");
 
 Expect("Body Armour", "+225 to maximum Life", 80, true);
 Expect("Body Armour", "+224 to maximum Life", 75, false);
@@ -520,12 +550,26 @@ ExpectScore("Jewel", true, 1, new("8% increased Magnitude of Poison you inflict"
 ExpectScore("Jewel", true, 1, new("Damage Penetrates 6% Cold Resistance", 1), new("12% increased Spell Damage", 1));
 ExpectScore("Jewel", true, 1, new("12% increased Spell Damage", 1),
     new("+1% to [Maximum Fire Resistance|Maximum Fire Resistance]", 1));
-ExpectScore("Jewel", true, 1, new("12% increased Elemental Damage", 1),
+ExpectScore("Jewel", true, 0, new("12% increased Elemental Damage", 1),
     new("9% increased amount of Life Leeched", 1));
+ExpectScore("Jewel", true, 0, new("12% increased [ElementalDamage|Elemental Damage]", 1),
+    new("9% increased amount of Life [LifeLeech|Leeched]", 1));
+if (!AffixRules.TryTranslateKnownStat("elemental_damage_+%", [12], out var jewelElemental) ||
+    !AffixRules.TryTranslateKnownStat("base_life_leech_amount_+%", [9], out var jewelLeech) ||
+    AffixRules.Score("Jewel", true, [new(jewelElemental, 1), new(jewelLeech, 1)]) != 0 ||
+    AffixRules.TryTranslateKnownStat("base_life_leech_amount_+%", [-9], out _) ||
+    AffixRules.TryTranslateKnownStat("elemental_damage_+%", [], out _))
+    throw new Exception("Jewel stat fallbacks must recognize the observed rolls without inventing invalid translations.");
 ExpectScore("Jewel", true, 1, new("12% increased Spell Damage", 1),
     new("+10% to [Resistances|Fire Resistance]", 1));
-ExpectScore("Jewel", true, 1, new("12% increased Spell Damage", 1),
+ExpectScore("Jewel", true, 0, new("12% increased Spell Damage", 1),
     new("6% increased Life Regeneration rate", 1));
+ExpectScore("Jewel", false, 1, new("12% increased Elemental Damage", 1),
+    new("4% increased Attack Speed", 1), new("9% increased amount of Life Leeched", 1));
+var situationalJewel = AffixRules.Evaluate("Jewel", true,
+    [new("12% increased Elemental Damage", 1), new("9% increased amount of Life Leeched", 1)]);
+if (!situationalJewel.NotFlaggedReason.Contains("do not count"))
+    throw new Exception("Jewel screening must explain why life leech did not earn a star.");
 ExpectScore("Jewel", true, 0, new("12% increased Spell Damage", 1),
     new("9% increased amount of Life Leeched", 1));
 ExpectScore("Jewel", true, 0, new("12% increased Elemental Damage", 1),

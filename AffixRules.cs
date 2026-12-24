@@ -157,6 +157,14 @@ public static partial class AffixRules
     public static bool TryTranslateKnownStat(string key, IReadOnlyList<int> values, out string text)
     {
         text = null;
+        if (key is "base_life_leech_amount_+%" or "elemental_damage_+%" &&
+            values is { Count: 1 } && values[0] is > 0 and <= 1000)
+        {
+            text = key == "base_life_leech_amount_+%"
+                ? $"{values[0]}% increased amount of Life Leeched"
+                : $"{values[0]}% increased Elemental Damage";
+            return true;
+        }
         if (key is not ("attack_skill_gem_level_+" or "armour_%_applies_to_fire_cold_lightning_damage" or
             "pinned_consumptions_+_vs_rare_or_unique_enemies" or "stun_threshold_+%" or
             "local_hit_damage_stun_multiplier_+%" or "charm_duration_+%" or "local_charm_slots" or

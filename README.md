@@ -40,7 +40,8 @@ effects, and are not a complete gear or build recommendation. Compare them
 with the character sheet. Hover over an item's star badge to see the recognised rolls and
 combination rules that caused it to be flagged. A small gold hammer marks
 supported crafting opportunities, including some unstarred items; hover it
-for options and risks. Gold identifies an option, red a potential loss and
+for options and risks. Explanation panels prefer a nearby position that avoids
+the item and its game tooltip when screen space allows. Gold identifies an option, red a potential loss and
 amber a warning; green and red in comparisons still mean gains and losses.
 The hammer does not establish that a craft is profitable or even possible
 without checking the item. These markers require hints and stars to be enabled.
@@ -294,16 +295,17 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   projectile, spell, physical and elemental damage, weapon-specific damage,
   bleed/poison magnitude, elemental penetration, critical damage bonus,
   speed and energy shield are recognized within selected 1.0 roll ranges.
-  A +1% maximum elemental resistance, ordinary elemental or chaos resistance,
-  life regeneration rate, or increased amount of life leeched can support an
-  otherwise compatible offensive combination; none earns a star alone.
-  Increased life leech amount is matched with attacks, and is only useful if
-  the build actually has life leech.
+  A +1% maximum elemental resistance or ordinary elemental or chaos resistance
+  can support an otherwise compatible offensive combination; neither earns a
+  star alone. Life regeneration rate and increased life leech amount do not
+  count toward stars; their usefulness is highly build-dependent.
   Different weapon types, different elements and player/minion stats are
   not assumed to be compatible. Rare jewels earn two stars for three
   compatible rolls and three for four; magic jewels get at most one.
-  A 2% speed roll is accepted. These matches are not a complete list of
-  useful jewel combinations.
+  A 2% speed roll is accepted. These matches are not price estimates, sales
+  guarantees or a complete list of useful jewel combinations. Alt-hovering an unstarred regular jewel records
+  its translated modifier and stat details in the local ExCore log to help
+  diagnose missing or incompatible matches.
 * Time-Lost jewels use separate, limited rules: a Medium or Large radius
   upgrade plus 16–24% increased effect of small or notable passives in
   radius earns one star; both effects with the radius upgrade earn two.

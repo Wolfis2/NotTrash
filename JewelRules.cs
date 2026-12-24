@@ -80,12 +80,15 @@ public static partial class AffixRules
             if (roll.HasValue) rolls.TryAdd(roll.Value.Key, roll.Value);
         }
 
+        var qualifyingRolls = rolls.Values.Where(r =>
+            r.Key is not "amount of life leeched" and not "life regeneration rate").ToArray();
+        bool ignoredSituationalRoll = qualifyingRolls.Length != rolls.Count;
         JewelRoll[] best = [];
         foreach (JewelBuild build in new[] { JewelBuild.Sword, JewelBuild.Mace, JewelBuild.Dagger, JewelBuild.Quarterstaff,
                      JewelBuild.Spear, JewelBuild.Bow, JewelBuild.Crossbow, JewelBuild.Spell, JewelBuild.Minion })
         foreach (JewelDamage damage in new[] { JewelDamage.Physical, JewelDamage.Fire, JewelDamage.Cold, JewelDamage.Lightning, JewelDamage.Chaos })
         {
-            var compatible = rolls.Values.Where(r => (r.Builds & build) != 0 && (r.Damage & damage) != 0).ToArray();
+            var compatible = qualifyingRolls.Where(r => (r.Builds & build) != 0 && (r.Damage & damage) != 0).ToArray();
             if (compatible.Any(r => r.Anchor) && compatible.Length > best.Length)
                 best = compatible;
         }
@@ -93,13 +96,15 @@ public static partial class AffixRules
         int minimum = profile == Profile.UberEndgame ? 3 : 2;
         if (best.Length < minimum)
         {
-            string why = rolls.Count == 0 ? "No supported jewel modifiers were recognized." :
-                !rolls.Values.Any(roll => roll.Anchor) ? "No supported anchor modifier was recognized for this jewel." :
+            string why = qualifyingRolls.Length == 0 ? "No qualifying jewel modifiers were recognized." :
+                !qualifyingRolls.Any(roll => roll.Anchor) ? "No supported anchor modifier was recognized for this jewel." :
                 $"Only {best.Length} compatible supported jewel modifier(s) including an anchor; this profile needs {minimum}.";
+            if (ignoredSituationalRoll)
+                why += " Life leech amount and life regeneration rate do not count towards jewel stars.";
             return new Evaluation(0, [], why);
         }
         int stars = isMagic ? 1 : Math.Min(3, best.Length - 1);
-        var reasons = new List<string> { "Compatible jewel modifiers for the same build; price-check before selling." };
+        var reasons = new List<string> { "Compatible jewel modifiers for the same build; not a price or sale guarantee." };
         reasons.AddRange(best.Select(r => r.Reason));
         if (best.Any(r => r.Key == "minion damage"))
             reasons.Add("Builds: minions, including Minion Army.");
