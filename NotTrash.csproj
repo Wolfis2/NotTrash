@@ -11,9 +11,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
-    <Content Include="Images\AffixStarsToggle.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
     <Reference Include="ExileCore2">
       <HintPath>$(exileCore2Package)\ExileCore2.dll</HintPath>
       <Private>False</Private>

@@ -11,10 +11,69 @@ public static partial class AffixRules
     public readonly record struct Attributes(int Strength, int Dexterity, int Intelligence);
     public readonly record struct GearRequirement(string Slot, string Label, Attributes Required);
     public readonly record struct SkillBarKinds(bool Spell, bool Attack);
-    public enum InsightTone { Normal, Heading, Gain, Loss, Warning, Note, Fire, Cold, Lightning, Chaos }
+    public readonly record struct SkillBarEntry(string Name, bool Spell, bool Attack);
+    public enum InsightTone { Normal, Heading, Highlight, Gain, Loss, Warning, Note, Fire, Cold, Lightning, Chaos }
     public readonly record struct InsightLine(string Text, InsightTone Tone = InsightTone.Normal, bool SameLine = false);
     public readonly record struct ResistanceProjection(string Name, int? Effective, int? Uncapped);
+    public readonly record struct AttributeProjection(string Name, int Current, int? DirectChange);
     public enum CraftAffix { Prefix, Suffix }
+
+    public static bool IsSocketedSkillGemPath(string path)
+    {
+        const string prefix = "Metadata/Items/Gems/SkillGem";
+        if (path == null || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
+        string kind = path[prefix.Length..];
+        return kind.Length > 0 && !kind.StartsWith("Uncut", StringComparison.OrdinalIgnoreCase) &&
+               !kind.StartsWith("Unusable", StringComparison.OrdinalIgnoreCase) &&
+               !kind.StartsWith("PlayerDefault", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static InsightLine ItemVerdict(int stars, bool unique, bool uniqueStarsEnabled,
+        bool craftOpportunity, bool modifiersReadable)
+    {
+        if (unique && !uniqueStarsEnabled)
+            return new("Screening: unique stars are disabled; no verdict.", InsightTone.Note);
+        if (!modifiersReadable)
+            return new("Screening incomplete: some modifiers could not be read; check the item in game.",
+                InsightTone.Warning);
+        if (craftOpportunity)
+            return new("Next: price-check and review the crafting risks before spending currency.", InsightTone.Highlight);
+        return stars > 0
+            ? new("Next: price-check the item; compare it before equipping.", InsightTone.Highlight)
+            : new("No supported screening rule flagged this item. This is not a sell or upgrade verdict.", InsightTone.Note);
+    }
+
+    public static InsightLine StyleItemReason(string reason)
+    {
+        var tone = reason.StartsWith("Profile:", StringComparison.OrdinalIgnoreCase) ? InsightTone.Note :
+            reason.Contains("price-check", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("check the base", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("unavailable", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("corrupted or mirrored", StringComparison.OrdinalIgnoreCase) ? InsightTone.Warning :
+            reason.Contains("(T1)", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("(supporting roll)", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("(T1 ", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("(maximum roll)", StringComparison.OrdinalIgnoreCase) ||
+            reason.StartsWith("About ", StringComparison.OrdinalIgnoreCase) ||
+            reason.StartsWith("Strong ", StringComparison.OrdinalIgnoreCase) ||
+            reason.StartsWith("High ", StringComparison.OrdinalIgnoreCase) ||
+            reason.StartsWith("Crafting base:", StringComparison.OrdinalIgnoreCase) ? InsightTone.Highlight :
+            InsightTone.Normal;
+        return new(reason, tone);
+    }
+
+    public static IReadOnlyList<ResistanceReading> ResolveResistanceZeros(IEnumerable<ResistanceReading> readings)
+    {
+        var source = readings.ToArray();
+        bool complete = source.Length == 4 &&
+            source.Select(r => r.Name).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(["Fire", "Cold", "Lightning", "Chaos"]) &&
+            source.Count(r => r.Uncapped is >= -400 and <= 1000) >= 2 &&
+            source.All(r => (!r.Current.HasValue || r.Current is >= -200 and <= 100) &&
+                            (!r.Uncapped.HasValue || r.Uncapped is >= -400 and <= 1000));
+        if (!complete) return source;
+        return source.Select(r => r.Uncapped == null && (r.Current == null || r.Current == 0)
+            ? r with { Current = r.Current ?? 0, Uncapped = 0 } : r).ToArray();
+    }
 
     [GeneratedRegex(@"^(\d+)% increased bonuses gained from (left|right) Equipped Ring$", RegexOptions.IgnoreCase)]
     private static partial Regex RingBonus();
@@ -31,10 +90,16 @@ public static partial class AffixRules
     [GeneratedRegex(@"^([+-]\d+) to (all Attributes|Strength|Dexterity|Intelligence)(?: and (Strength|Dexterity|Intelligence))?$", RegexOptions.IgnoreCase)]
     private static partial Regex SwapAttribute();
 
+    [GeneratedRegex(@"^(\d+)% increased (Strength|Dexterity|Intelligence)$", RegexOptions.IgnoreCase)]
+    private static partial Regex IncreasedAttribute();
+
     [GeneratedRegex(@"^([+-]\d+)% to (all Elemental Resistances|(Fire|Cold|Lightning|Chaos) Resistance|(Fire|Cold|Lightning) and (Fire|Cold|Lightning) Resistances)$", RegexOptions.IgnoreCase)]
     private static partial Regex SwapResistance();
 
-    [GeneratedRegex(@"^(\d+)% (increased|reduced) (Spell Damage|Physical Damage|Fire Damage|Cold Damage|Lightning Damage|Chaos Damage|Elemental Damage|Damage with Bow Skills|Attack Speed|Cast Speed|Accuracy Rating|Critical Hit Chance|Critical Damage Bonus|maximum Life|maximum Mana|Mana Regeneration Rate|Life Regeneration Rate|Rarity of Items found)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\+(\d+) to Level of all (?:(Fire|Cold|Lightning|Chaos|Physical) )?Spell Skills$", RegexOptions.IgnoreCase)]
+    private static partial Regex WandSpellSkills();
+
+    [GeneratedRegex(@"^(\d+)% (increased|reduced) (Spell Damage|Physical Damage|Global Physical Damage|Fire Damage|Cold Damage|Lightning Damage|Chaos Damage|Elemental Damage|Damage with Bow Skills|Damage with Swords|Damage with Maces|Damage with Daggers|Damage with Quarterstaves|Damage with Spears|Damage with Bows|Damage with Crossbows|Attack Damage|Melee Damage|Projectile Damage|Magnitude of Bleeding you inflict|Magnitude of Poison you inflict|Attack Speed|Cast Speed|Skill Speed|Accuracy Rating|Critical Hit Chance|Critical Damage Bonus|Critical Hit Chance for Spells|Critical Spell Damage Bonus|maximum Life|maximum Mana|maximum Energy Shield|Mana Regeneration Rate|Life Regeneration Rate|Rarity of Items found)$", RegexOptions.IgnoreCase)]
     private static partial Regex SwapIncreased();
 
     [GeneratedRegex(@"^([+-]\d+) to Accuracy Rating$", RegexOptions.IgnoreCase)]
@@ -43,7 +108,7 @@ public static partial class AffixRules
     [GeneratedRegex(@"^(\d+)% (increased|reduced) Movement Speed$", RegexOptions.IgnoreCase)]
     private static partial Regex SwapMovement();
 
-    [GeneratedRegex(@"^Minions have (\d+)% (increased|reduced) (Attack and Cast Speed|Attack Speed|Cast Speed|Damage)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^Minions (?:have|deal) (\d+)% (increased|reduced) (Attack and Cast Speed|Attack Speed|Cast Speed|Damage)$", RegexOptions.IgnoreCase)]
     private static partial Regex SwapMinionIncreased();
 
     [GeneratedRegex(@"^Adds (\d+) to (\d+) (Physical|Fire|Cold|Lightning|Chaos) Damage to Attacks$", RegexOptions.IgnoreCase)]
@@ -57,6 +122,7 @@ public static partial class AffixRules
 
     public static Evaluation EvaluateUnique(string name, string itemClass, IEnumerable<Modifier> mods)
     {
+        itemClass = NormalizeItemClass(itemClass);
         var lines = mods.Where(m => !string.IsNullOrWhiteSpace(m.Text))
             .SelectMany(m => Normalize(m.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
             .Select(x => x.Trim()).ToArray();
@@ -100,6 +166,63 @@ public static partial class AffixRules
             {
                 reasons.Add($"High life as extra energy shield: {Number(shield)}% (10-15%).");
                 reasons.Add("Build-defining for some Lich energy-shield builds; damage can bypass energy shield.");
+            }
+        }
+        else if (name.Equals("Black Sun Crest", StringComparison.OrdinalIgnoreCase) && itemClass == "Helmet")
+        {
+            var high = lines.Select(line => IncreasedAttribute().Match(line)).Where(match => match.Success)
+                .GroupBy(match => match.Groups[2].Value, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() == 1 && int.TryParse(group.First().Groups[1].Value, out int value) &&
+                                value is >= 14 and <= 15)
+                .Select(group => group.First().Value).ToArray();
+            if (high.Length > 0)
+            {
+                reasons.Add($"High attribute roll: {string.Join(", ", high)} (5-15% each).");
+                reasons.Add("Check which attributes your build uses, the other rolls and corruption before price-checking.");
+            }
+        }
+        else if (name.Equals("Hand of Wisdom and Action", StringComparison.OrdinalIgnoreCase) && itemClass == "Gloves")
+        {
+            var attributes = lines.Select(line => SwapAttribute().Match(line))
+                .Where(match => match.Success && !match.Groups[3].Success)
+                .GroupBy(match => match.Groups[2].Value, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() == 1 && int.TryParse(group.First().Groups[1].Value, out _))
+                .ToDictionary(group => group.Key, group => int.Parse(group.First().Groups[1].Value),
+                    StringComparer.OrdinalIgnoreCase);
+            if (attributes.TryGetValue("Dexterity", out int dexterity) && dexterity is >= 24 and <= 25 &&
+                attributes.TryGetValue("Intelligence", out int intelligence) && intelligence is >= 24 and <= 25)
+            {
+                reasons.Add($"High attributes: +{dexterity} Dexterity and +{intelligence} Intelligence (15-25 each).");
+                reasons.Add("Check the version and whether your attack build benefits from its attribute scaling.");
+            }
+        }
+        else if (name.Equals("Aegis Aurora", StringComparison.OrdinalIgnoreCase) && itemClass == "Shield")
+        {
+            var defence = lines.Select(line => SwapDefencePercent().Match(line))
+                .Where(match => match.Success && match.Groups[2].Value.Equals("increased", StringComparison.OrdinalIgnoreCase) &&
+                                match.Groups[3].Value.Equals("Armour and Energy Shield", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var resistances = lines.Select(line => AllResistance().Match(line)).Where(match => match.Success).ToArray();
+            if (defence.Length == 1 && resistances.Length == 1 &&
+                Number(defence[0]) is >= 290 and <= 300 && Number(resistances[0]) is >= 24 and <= 25)
+            {
+                reasons.Add($"High defence and resistance: {Number(defence[0])}% increased Armour and Energy Shield " +
+                    $"(200-300%), +{Number(resistances[0])}% to all Elemental Resistances (15-25%).");
+                reasons.Add("Check the base, corruption and whether your build uses its block and armour effects.");
+            }
+        }
+        else if (name.Equals("Greentusk", StringComparison.OrdinalIgnoreCase) && itemClass == "One Hand Sword")
+        {
+            var speeds = lines.Select(line => AttackSpeed().Match(line)).Where(match => match.Success).ToArray();
+            var dexterity = lines.Select(line => SwapAttribute().Match(line))
+                .Where(match => match.Success && !match.Groups[3].Success &&
+                                match.Groups[2].Value.Equals("Dexterity", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (speeds.Length == 1 && dexterity.Length == 1 &&
+                Number(speeds[0]) is >= 14 and <= 15 && Number(dexterity[0]) is >= 19 and <= 20)
+            {
+                reasons.Add($"High rolls: {Number(speeds[0])}% attack speed (10-15%) and " +
+                    $"+{Number(dexterity[0])} Dexterity (10-20).");
+                reasons.Add("Check physical damage, corruption and whether your build uses its parry effects.");
             }
         }
         else if (name.Equals("Prism of Belief", StringComparison.OrdinalIgnoreCase) && itemClass == "Jewel")
@@ -164,7 +287,7 @@ public static partial class AffixRules
             string line = entry.Line;
             var localIncreased = SwapIncreased().Match(line);
             if (entry.WeaponLocal &&
-                ((localIncreased.Success && new[] { "Physical Damage", "Attack Speed", "Critical Hit Chance" }
+                ((localIncreased.Success && new[] { "Physical Damage", "Attack Speed", "Critical Hit Chance", "Accuracy Rating" }
                     .Contains(localIncreased.Groups[3].Value, StringComparer.OrdinalIgnoreCase)) ||
                  SwapAccuracy().IsMatch(line)))
             {
@@ -201,6 +324,12 @@ public static partial class AffixRules
                 continue;
             }
             if (skills.Success) { Add($"{skills.Groups[2].Value} Skills", Number(skills)); continue; }
+            var wandSkills = WandSpellSkills().Match(line);
+            if (wandSkills.Success && wandSkills.Groups[2].Success)
+            {
+                Add($"{wandSkills.Groups[2].Value} Spell Skills", Number(wandSkills));
+                continue;
+            }
             if (attackSkills.Success) { Add("Attack Skills", Number(attackSkills)); continue; }
             var increased = SwapIncreased().Match(line);
             if (increased.Success)
@@ -280,10 +409,16 @@ public static partial class AffixRules
         var differences = new[] { "maximum Life", "maximum Mana", "Spirit", "Movement Speed",
                 "Fire", "Cold", "Lightning", "Chaos", "Strength", "Dexterity", "Intelligence",
                 "Melee Skills", "Minion Skills", "Projectile Skills", "Spell Skills", "Trap Skills", "Attack Skills",
+                "Fire Spell Skills", "Cold Spell Skills", "Lightning Spell Skills", "Chaos Spell Skills", "Physical Spell Skills",
                 "Accuracy Rating", "inc. maximum Life", "inc. maximum Mana", "inc. Spell Damage",
                 "inc. Physical Damage", "inc. Fire Damage", "inc. Cold Damage", "inc. Lightning Damage",
-                "inc. Chaos Damage", "inc. Elemental Damage", "inc. Damage with Bow Skills", "inc. Attack Speed", "inc. Cast Speed",
+                "inc. Chaos Damage", "inc. Elemental Damage", "inc. Damage with Bow Skills", "inc. Attack Speed", "inc. Cast Speed", "inc. Skill Speed",
+                "inc. Global Physical Damage", "inc. Damage with Swords", "inc. Damage with Maces", "inc. Damage with Daggers",
+                "inc. Damage with Quarterstaves", "inc. Damage with Spears", "inc. Damage with Bows", "inc. Damage with Crossbows",
+                "inc. Attack Damage", "inc. Melee Damage", "inc. Projectile Damage", "inc. Magnitude of Bleeding you inflict",
+                "inc. Magnitude of Poison you inflict", "inc. maximum Energy Shield",
                 "inc. Accuracy Rating", "inc. Critical Hit Chance", "inc. Critical Damage Bonus",
+                "inc. Critical Hit Chance for Spells", "inc. Critical Spell Damage Bonus",
                 "inc. Mana Regeneration Rate", "inc. Life Regeneration Rate", "inc. Rarity of Items found",
                 "inc. Minion Damage", "inc. Minion Attack Speed", "inc. Minion Cast Speed",
                 "Armour (item mod)", "Evasion Rating (item mod)", "Energy Shield (item mod)", "Stun Threshold (item mod)",
@@ -338,13 +473,23 @@ public static partial class AffixRules
             return ["Crafting: affix count unavailable; check the in-game advanced description."];
         int prefixes = sides.Count(x => x == CraftAffix.Prefix);
         int suffixes = sides.Count(x => x == CraftAffix.Suffix);
-        return [$"Crafting: {prefixes} recognized prefix(es), {suffixes} suffix(es). Verify hidden or special affixes in game before spending."];
+        string rarity = magic ? "magic" : "rare";
+        string reminder = magic ? "Rare limits differ; verify special or hidden affixes." : "Verify special or hidden affixes.";
+        return [$"Current {rarity}: {prefixes} recognized prefix(es), {suffixes} suffix(es); up to {limit - prefixes} prefix and {limit - suffixes} suffix spaces under ordinary limits. {reminder}"];
     }
 
     public static IReadOnlyList<string> SpiritSwapWarnings(string slot, int? unreserved,
         IEnumerable<Modifier> equipped, IEnumerable<Modifier> candidate)
     {
-        int loss = SwapTotals(equipped).GetValueOrDefault("Spirit") - SwapTotals(candidate).GetValueOrDefault("Spirit");
+        var oldMods = equipped.ToArray();
+        var newMods = candidate.ToArray();
+        bool uncertain = oldMods.Concat(newMods).Any(mod => string.IsNullOrWhiteSpace(mod.Text) ||
+            Normalize(mod.Text).Contains("<unknown", StringComparison.OrdinalIgnoreCase) ||
+            Normalize(mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Any(line => line.Contains("Spirit", StringComparison.OrdinalIgnoreCase) && !Spirit().IsMatch(line.Trim())));
+        if (uncertain)
+            return [$"{slot}: Spirit impact unavailable; check reserved skills."];
+        int loss = SwapTotals(oldMods).GetValueOrDefault("Spirit") - SwapTotals(newMods).GetValueOrDefault("Spirit");
         if (loss <= 0) return [];
         if (unreserved is not (>= 0 and < 10000))
             return [$"{slot}: unreserved Spirit unavailable; check whether losing {loss} Spirit affects reserved skills."];
@@ -358,26 +503,35 @@ public static partial class AffixRules
         if (!skills.HasValue) return [];
         var totals = SwapTotals(mods);
         var matches = new List<string>();
-        if (skills.Value.Spell && totals.GetValueOrDefault("Spell Skills") > 0) matches.Add("spell");
-        if (skills.Value.Attack && totals.GetValueOrDefault("Attack Skills") > 0) matches.Add("attack");
+        if (skills.Value.Spell && SpellBarStats.Any(stat => totals.GetValueOrDefault(stat) > 0)) matches.Add("spell");
+        if (skills.Value.Attack && AttackBarStats.Any(stat => totals.GetValueOrDefault(stat) > 0)) matches.Add("attack");
         return matches.Count == 0 ? [] :
             [$"Skill bar includes {string.Join(" and ", matches)} skills; check whether this bonus helps your main skill."];
     }
 
     public static IReadOnlyList<string> SkillBarGainHints(IEnumerable<Modifier> equipped,
-        IEnumerable<Modifier> candidate, SkillBarKinds? skills)
+        IEnumerable<Modifier> candidate, SkillBarKinds? skills, IReadOnlyList<SkillBarEntry> entries = null)
     {
         if (!skills.HasValue) return [];
         var oldTotals = SwapTotals(equipped);
         var newTotals = SwapTotals(candidate);
         var matches = new List<string>();
-        if (skills.Value.Spell && newTotals.GetValueOrDefault("Spell Skills") > oldTotals.GetValueOrDefault("Spell Skills"))
+        if (skills.Value.Spell && SpellBarStats.Any(stat => newTotals.GetValueOrDefault(stat) > oldTotals.GetValueOrDefault(stat)))
             matches.Add("spell");
-        if (skills.Value.Attack && newTotals.GetValueOrDefault("Attack Skills") > oldTotals.GetValueOrDefault("Attack Skills"))
+        if (skills.Value.Attack && AttackBarStats.Any(stat => newTotals.GetValueOrDefault(stat) > oldTotals.GetValueOrDefault(stat)))
             matches.Add("attack");
-        return matches.Count == 0 ? [] :
-            [$"Skill bar includes {string.Join(" and ", matches)} skills; check the skill and weapon set."];
+        if (matches.Count == 0) return [];
+        var examples = entries?.Where(entry => !string.IsNullOrWhiteSpace(entry.Name) &&
+                ((entry.Spell && matches.Contains("spell")) || (entry.Attack && matches.Contains("attack"))))
+            .Select(entry => entry.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToArray() ?? [];
+        string named = examples.Length > 0 ? $" (examples: {string.Join(", ", examples)})" : "";
+        return [$"Skill bar includes {string.Join(" and ", matches)} skills{named}; check the skill and weapon set."];
     }
+
+    private static readonly string[] SpellBarStats =
+        ["Spell Skills", "inc. Spell Damage", "inc. Cast Speed", "inc. Skill Speed", "inc. Critical Hit Chance for Spells", "inc. Critical Spell Damage Bonus"];
+    private static readonly string[] AttackBarStats =
+        ["Attack Skills", "inc. Attack Damage", "inc. Attack Speed", "inc. Skill Speed", "Accuracy Rating", "inc. Accuracy Rating"];
 
     public static IReadOnlyList<string> EmptyGearHints(IEnumerable<(string Name, long? ItemCount)> slots)
     {
@@ -392,6 +546,25 @@ public static partial class AffixRules
         if (groups.Any(group => group.Entries.Length != 1 || group.Entries[0].ItemCount is not (0 or 1)))
             hints.Add("Some gear slots are unavailable.");
         return hints;
+    }
+
+    public static IReadOnlyList<string> AttributeBufferHints(Attributes? current, IEnumerable<GearRequirement> requirements)
+    {
+        if (current is not { } attributes) return [];
+        var candidates = requirements.SelectMany(requirement => new[]
+        {
+            (requirement.Label, Name: "Strength", Current: attributes.Strength, Required: requirement.Required.Strength),
+            (requirement.Label, Name: "Dexterity", Current: attributes.Dexterity, Required: requirement.Required.Dexterity),
+            (requirement.Label, Name: "Intelligence", Current: attributes.Intelligence, Required: requirement.Required.Intelligence)
+        }).Where(candidate => !string.IsNullOrWhiteSpace(candidate.Label) && candidate.Required > 0)
+            .OrderBy(candidate => candidate.Current - candidate.Required).ToArray();
+        if (candidates.Length == 0) return [];
+        var lowest = candidates[0];
+        int buffer = lowest.Current - lowest.Required;
+        if (buffer > 10) return [];
+        string amount = buffer < 0 ? $"estimated shortfall {-buffer}" : $"estimated buffer {buffer}";
+        return [$"Gear attribute check: {lowest.Label} needs {lowest.Required} {lowest.Name}; " +
+            $"current {lowest.Current}, {amount}. Check skill requirements and temporary effects too."];
     }
 
     public static IReadOnlyList<string> PrismSkillBarHints(IEnumerable<Modifier> mods, IEnumerable<string> skillNames)
@@ -410,27 +583,65 @@ public static partial class AffixRules
         return [];
     }
 
+    public static IReadOnlyList<AttributeProjection> ProjectAttributes(Attributes current,
+        IEnumerable<Modifier> equipped, IEnumerable<Modifier> candidate)
+    {
+        var oldMods = equipped.ToArray();
+        var newMods = candidate.ToArray();
+        var oldTotals = SwapTotals(oldMods);
+        var newTotals = SwapTotals(newMods);
+        var names = new[] { "Strength", "Dexterity", "Intelligence" };
+        var uncertain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in oldMods.Concat(newMods))
+        {
+            if (string.IsNullOrWhiteSpace(mod.Text) ||
+                Normalize(mod.Text).Contains("<unknown", StringComparison.OrdinalIgnoreCase))
+            {
+                uncertain.UnionWith(names);
+                continue;
+            }
+            foreach (var text in Normalize(mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = text.Trim();
+                if (SwapAttribute().IsMatch(line)) continue;
+                if (line.Contains("attribute", StringComparison.OrdinalIgnoreCase))
+                    uncertain.UnionWith(names);
+                foreach (string name in names)
+                    if (line.Contains(name, StringComparison.OrdinalIgnoreCase)) uncertain.Add(name);
+            }
+        }
+        return new[]
+        {
+            new AttributeProjection("Strength", current.Strength, Change("Strength")),
+            new AttributeProjection("Dexterity", current.Dexterity, Change("Dexterity")),
+            new AttributeProjection("Intelligence", current.Intelligence, Change("Intelligence"))
+        };
+
+        int? Change(string name) => uncertain.Contains(name)
+            ? null : newTotals.GetValueOrDefault(name) - oldTotals.GetValueOrDefault(name);
+    }
+
     public static IReadOnlyList<string> AttributeRequirementWarnings(string slot, string slotId, Attributes current,
         IEnumerable<Modifier> equipped, IEnumerable<Modifier> candidate, IEnumerable<GearRequirement> requirements)
     {
-        var oldTotals = SwapTotals(equipped);
-        var newTotals = SwapTotals(candidate);
+        var projected = ProjectAttributes(current, equipped, candidate);
         var remaining = requirements.Where(r => r.Slot != slotId).ToArray();
         var warnings = new List<string>();
-        foreach (var (name, value, select) in new (string Name, int Value, Func<Attributes, int> Select)[]
+        foreach (var (projection, select) in new (AttributeProjection Projection, Func<Attributes, int> Select)[]
                  {
-                     ("Strength", current.Strength, a => a.Strength),
-                     ("Dexterity", current.Dexterity, a => a.Dexterity),
-                     ("Intelligence", current.Intelligence, a => a.Intelligence)
+                     (projected[0], a => a.Strength),
+                     (projected[1], a => a.Dexterity),
+                     (projected[2], a => a.Intelligence)
                  })
         {
+            string name = projection.Name;
+            int value = projection.Current;
             var newItem = remaining.FirstOrDefault(r => r.Slot == "<candidate>");
             bool candidateAboveCurrent = newItem.Label != null && select(newItem.Required) > value;
             if (candidateAboveCurrent)
                 warnings.Add($"new item needs {select(newItem.Required)} {name} (current {value})");
-            int loss = oldTotals.GetValueOrDefault(name) - newTotals.GetValueOrDefault(name);
-            if (loss <= 0) continue;
-            int estimated = value - loss;
+            if (projection.DirectChange is not < 0) continue;
+            int estimated = value + projection.DirectChange.Value;
             var highest = remaining.OrderByDescending(r => select(r.Required)).FirstOrDefault();
             if (highest.Label != null && select(highest.Required) > estimated &&
                 !(highest.Slot == "<candidate>" && candidateAboveCurrent))
@@ -450,6 +661,9 @@ public static partial class AffixRules
             m.Text != null && m.Text.Contains("maximum", StringComparison.OrdinalIgnoreCase) &&
             m.Text.Contains("resistance", StringComparison.OrdinalIgnoreCase));
         var uncertain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (oldMods.Concat(newMods).Any(m => string.IsNullOrWhiteSpace(m.Text) ||
+            Normalize(m.Text).Contains("<unknown", StringComparison.OrdinalIgnoreCase)))
+            uncertain.UnionWith(["Fire", "Cold", "Lightning", "Chaos"]);
         foreach (string line in oldMods.Concat(newMods).Where(m => !string.IsNullOrWhiteSpace(m.Text))
                      .SelectMany(m => Normalize(m.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
                      .Select(text => text.Trim()))
@@ -521,13 +735,31 @@ public static partial class AffixRules
         if (showResistances)
         {
             lines.Add(new("Resistances after swap:"));
-            var projected = ProjectResistances(resistances, oldMods, newMods);
+            var readings = resistances.ToArray();
+            var projected = ProjectResistances(readings, oldMods, newMods);
             string Format(ResistanceProjection r) =>
-                r.Uncapped.HasValue ? $"{r.Name} {r.Uncapped}%" : $"{r.Name} ?";
+                r.Uncapped.HasValue ? $"{r.Name} {r.Uncapped}%" : $"{r.Name} unavailable";
             lines.Add(new(Format(projected[0]), InsightTone.Fire));
             lines.Add(new(Format(projected[1]), InsightTone.Cold, true));
             lines.Add(new(Format(projected[2]), InsightTone.Lightning));
             lines.Add(new(Format(projected[3]), InsightTone.Chaos, true));
+            var oldTotals = SwapTotals(oldMods);
+            var newTotals = SwapTotals(newMods);
+            foreach (var projection in projected)
+            {
+                var matching = readings.Where(r => r.Name == projection.Name).ToArray();
+                if (matching.Length == 1 && matching[0].Current is >= -200 and <= 100 and int currentResistance &&
+                    projection.Effective is int effective && effective < currentResistance &&
+                    newTotals.GetValueOrDefault(projection.Name) < oldTotals.GetValueOrDefault(projection.Name))
+                    lines.Add(new($"Resistance risk: {projection.Name} {currentResistance}% to {effective}% (estimated).",
+                        InsightTone.Warning));
+                if (matching.Length == 1 && matching[0].Current is >= -200 and <= 100 and int currentDefence &&
+                    matching[0].Maximum is > 0 and <= 100 and int maximum && currentDefence < maximum &&
+                    projection.Effective is int improved && improved > currentDefence &&
+                    newTotals.GetValueOrDefault(projection.Name) > oldTotals.GetValueOrDefault(projection.Name))
+                    lines.Add(new($"Defence opportunity: {projection.Name} {currentDefence}% to {improved}% estimated; " +
+                        $"{maximum - improved}% below cap.", InsightTone.Gain));
+            }
         }
         var removed = oldUnknown.ToList();
         var added = new List<string>();
@@ -542,14 +774,26 @@ public static partial class AffixRules
         foreach (var warning in SpiritSwapWarnings(label, unreservedSpirit, oldMods, newMods))
             lines.Add(new(warning[(label.Length + 2)..], InsightTone.Warning));
         if (attributes is { } current)
+        {
+            var projected = ProjectAttributes(current, oldMods, newMods);
+            if (projected.Any(p => p.DirectChange != 0))
+            {
+                string FormatAttribute(AttributeProjection p) => p.DirectChange is int change
+                    ? $"{p.Name} {p.Current + change}" : $"{p.Name} unavailable";
+                lines.Add(new($"Estimated attributes (direct modifiers only): {string.Join(", ", projected.Select(FormatAttribute))}.",
+                    InsightTone.Note));
+                lines.Add(new("Check gear and skill requirements; scaling and some requirements are not evaluated.", InsightTone.Warning));
+            }
             foreach (var warning in AttributeRequirementWarnings(label, slotId, current, oldMods, newMods, requirements))
                 lines.Add(new(warning[(label.Length + 2)..], InsightTone.Warning));
+        }
         return lines;
     }
 
     public static bool HasResistanceModifier(IEnumerable<Modifier> equipped, IEnumerable<Modifier> candidate) =>
-        equipped.Concat(candidate).Any(mod => mod.Text != null &&
-            mod.Text.Contains("resistance", StringComparison.OrdinalIgnoreCase));
+        equipped.Concat(candidate).Any(mod => string.IsNullOrWhiteSpace(mod.Text) ||
+            mod.Text.Contains("resistance", StringComparison.OrdinalIgnoreCase) ||
+            Normalize(mod.Text).Contains("<unknown", StringComparison.OrdinalIgnoreCase));
 
     public static IReadOnlyList<string> ResistanceGuidance(IEnumerable<ResistanceReading> readings)
     {
@@ -568,9 +812,9 @@ public static partial class AffixRules
         var result = new List<string> { "Current resistances (may change with buffs):" };
         foreach (var r in stats)
         {
-            string current = r.Current.HasValue ? $"{r.Current}%" : "?";
-            string maximum = r.Maximum.HasValue ? $"{r.Maximum}%{(r.Inferred ? " inferred" : "")}" : "?";
-            string uncapped = r.Uncapped.HasValue ? $"{r.Uncapped}%" : "?";
+            string current = r.Current.HasValue ? $"{r.Current}%" : "unavailable";
+            string maximum = r.Maximum.HasValue ? $"{r.Maximum}%{(r.Inferred ? " inferred" : "")}" : "unavailable";
+            string uncapped = r.Uncapped.HasValue ? $"{r.Uncapped}%" : "unavailable";
             string over = r.Uncapped.HasValue && r.Maximum.HasValue && r.Uncapped > r.Maximum
                 ? $"; +{r.Uncapped.Value - r.Maximum.Value}% over cap" : "";
             result.Add($"{r.Name}: {current} (uncapped {uncapped}; cap {maximum}{over})");
@@ -592,13 +836,12 @@ public static partial class AffixRules
             }
         }
         if (stats.Any(r => !r.Current.HasValue || !r.Maximum.HasValue || !r.Uncapped.HasValue))
-            result.Add("? means unavailable, not zero; verify values on your character sheet.");
+            result.Add("Unavailable values cannot be estimated; verify them on your character sheet.");
         result.Add("Check your build and character sheet before changing gear.");
         return result;
     }
 
-    public static IReadOnlyList<string> ItemHints(string itemClass, bool magic, IEnumerable<Modifier> mods,
-        bool? canCraft, int? itemLevel = null)
+    public static IReadOnlyList<string> ItemHints(string itemClass, IEnumerable<Modifier> mods)
     {
         itemClass = NormalizeItemClass(itemClass);
         var lines = mods.Where(m => !string.IsNullOrWhiteSpace(m.Text))
@@ -619,26 +862,126 @@ public static partial class AffixRules
             hints.Add("Builds: physical sword attacks, including Eviscerate.");
         if (hints.Count == 0 && Gear.Contains(itemClass) && lines.Any(x => Life().IsMatch(x) || Resistance().IsMatch(x)))
             hints.Add("Builds: life and resistances are useful to many builds.");
-        if (itemClass == "Two Hand Sword" && magic && canCraft == true &&
-            lines.Any(x => Physical().Match(x) is { Success: true } match && Number(match) >= 140))
-        {
-            if (!lines.Any(x => AttackSpeed().IsMatch(x)))
-                hints.Add("Craft: Greater Essence of Haste adds attack speed to an eligible magic sword. Check the suffix, mod group and cost first.");
-            else
-                hints.Add("Craft: check compatible essences, available affixes and cost before upgrading this magic sword.");
-            hints.Add("Further crafting is random; check the base and price before spending.");
-        }
-        if (itemClass == "Boots" && magic && canCraft == true && itemLevel >= 46 &&
-            lines.Any(x => Movement().Match(x) is { Success: true } match && Number(match) >= 30) &&
-            !Has("maximum Life"))
-        {
-            hints.Add("Craft option: Greater Essence of the Body adds 100-119 life to eligible magic boots when making them rare. Check modifier groups and cost first.");
-            hints.Add("Further crafting is random; check the base and price before spending.");
-        }
-        if (canCraft == false)
-            hints.Add("Crafting warning: corrupted or mirrored; normal crafting is restricted.");
-        else if (canCraft == null && itemClass == "Two Hand Sword" && magic)
-            hints.Add("Crafting status unreadable; check corruption and mirrored status.");
         return hints;
+    }
+
+    public static IReadOnlyList<string> PriceCheckHints(string itemClass, IEnumerable<Modifier> mods)
+    {
+        var filters = mods.Where(mod => !string.IsNullOrWhiteSpace(mod.Text) &&
+                !mod.Text.Contains("<unknown", StringComparison.OrdinalIgnoreCase) &&
+                Match(itemClass, mod.Text, mod.Level) != null)
+            .Select(mod => Normalize(mod.Text).Replace('\r', ' ').Replace('\n', ' ').Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+        return filters.Length == 0 ? [] :
+            [$"Trade search: try these minimum rolls: {string.Join("; ", filters)}. Compare base and item level too."];
+    }
+
+    public sealed record CraftingAdvice(bool Opportunity, IReadOnlyList<InsightLine> Lines);
+
+    public static bool IsPhysicalCraftWeapon(string itemClass) =>
+        itemClass is "Two Hand Sword" or "Two Hand Axe" or "Two Hand Mace" or "Warstaff" or "Talisman";
+
+    public static CraftingAdvice CraftingHints(string itemClass, bool magic, IReadOnlyList<Modifier> mods,
+        IReadOnlyList<CraftAffix?> sides, bool? canCraft, int? itemLevel, BaseStats? baseStats = null)
+    {
+        itemClass = NormalizeItemClass(itemClass);
+        if (mods == null || itemLevel is not >= 1) return new(false, []);
+        var lines = mods.Where(m => !string.IsNullOrWhiteSpace(m.Text))
+            .SelectMany(m => Normalize(m.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            .Select(x => x.Trim()).ToArray();
+        bool physicalWeapon = IsPhysicalCraftWeapon(itemClass) && itemLevel >= 82 &&
+            lines.Any(x => Physical().Match(x) is { Success: true } match && Number(match) >= 140);
+        bool IsStrongWandSkill(string line) =>
+            WandSpellSkills().Match(line) is { Success: true } match &&
+            (match.Groups[2].Success ? Number(match) == 4 : Number(match) == 3);
+        bool wand = magic && itemClass == "Wand" && itemLevel >= 80 &&
+            lines.Any(IsStrongWandSkill);
+        bool fastBoots = magic && itemClass == "Boots" && itemLevel >= 46 &&
+            lines.Any(x => Movement().Match(x) is { Success: true } match && Number(match) >= 30) &&
+            !lines.Any(x => x.Contains("maximum Life", StringComparison.OrdinalIgnoreCase));
+        bool skillAmulet = magic && itemClass == "Amulet" && itemLevel >= 82 &&
+            lines.Any(x => Skills().Match(x) is { Success: true } match && Number(match) >= 3) &&
+            !lines.Any(x => x.Contains("maximum Life", StringComparison.OrdinalIgnoreCase));
+        bool resistanceGear = magic && itemLevel >= 82 &&
+            itemClass is "Body Armour" or "Helmet" or "Gloves" or "Belt" or "Shield" or "Buckler" &&
+            lines.Any(x => Resistance().Match(x) is { Success: true } match && Number(match) >= 36 &&
+                !match.Groups[2].Value.Equals("Chaos", StringComparison.OrdinalIgnoreCase)) &&
+            !lines.Any(x => x.Contains("maximum Life", StringComparison.OrdinalIgnoreCase));
+        bool rareWeapon = !magic && physicalWeapon &&
+            lines.Any(x => FlatPhysical().IsMatch(x)) &&
+            !lines.Any(x => AttackSkills().IsMatch(x));
+        bool missingWeaponSpeed = !lines.Any(x => AttackSpeed().IsMatch(x));
+        bool missingWeaponFlat = !lines.Any(x => FlatPhysical().IsMatch(x));
+        bool magicWeapon = magic && physicalWeapon && (missingWeaponSpeed || missingWeaponFlat);
+        bool missingSpellDamage = !lines.Any(x => x.Contains("Spell Damage", StringComparison.OrdinalIgnoreCase));
+        bool missingCastSpeed = !lines.Any(x => x.Contains("Cast Speed", StringComparison.OrdinalIgnoreCase));
+        wand &= missingSpellDamage || missingCastSpeed;
+        if (!fastBoots && !skillAmulet && !resistanceGear && !rareWeapon && !magicWeapon && !wand) return new(false, []);
+        CraftingAdvice Unavailable(string text) => new(false, [new(text, InsightTone.Warning)]);
+        if (canCraft == false) return Unavailable("Crafting restricted: item is corrupted or mirrored.");
+        if (!canCraft.HasValue) return Unavailable("Crafting status unavailable; check corruption and mirrored status.");
+        if ((rareWeapon || magicWeapon) && !IsStrongPhysicalBase(baseStats))
+            return Unavailable("Crafting base unavailable or too weak; check the weapon's base damage.");
+        int limit = magic ? 1 : 3;
+        if (sides == null || sides.Count != mods.Count || sides.Count == 0 ||
+            sides.Any(x => !x.HasValue) || mods.Any(m => string.IsNullOrWhiteSpace(m.Text) ||
+                m.Text.Contains("<unknown", StringComparison.OrdinalIgnoreCase)) ||
+            sides.Count(x => x == CraftAffix.Prefix) > limit || sides.Count(x => x == CraftAffix.Suffix) > limit)
+            return Unavailable("Crafting details unavailable; verify all affixes in the advanced description.");
+        bool HasSide(Regex expression, CraftAffix side, int minimum) =>
+            mods.Select((mod, i) => (mod, i)).Any(x => sides[x.i] == side &&
+                Normalize(x.mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Any(line => expression.Match(line.Trim()) is { Success: true } match && Number(match) >= minimum));
+        bool HasElementalResistanceSuffix() =>
+            mods.Select((mod, i) => (mod, i)).Any(x => sides[x.i] == CraftAffix.Suffix &&
+                Normalize(x.mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Any(line => Resistance().Match(line.Trim()) is { Success: true } match && Number(match) >= 36 &&
+                        !match.Groups[2].Value.Equals("Chaos", StringComparison.OrdinalIgnoreCase)));
+        bool HasWandSkillPrefix() =>
+            mods.Select((mod, i) => (mod, i)).Any(x => sides[x.i] == CraftAffix.Prefix &&
+                Normalize(x.mod.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Any(line => IsStrongWandSkill(line.Trim())));
+        if ((fastBoots && !HasSide(Movement(), CraftAffix.Prefix, 30)) ||
+            (skillAmulet && !HasSide(Skills(), CraftAffix.Suffix, 3)) ||
+            (resistanceGear && !HasElementalResistanceSuffix()) ||
+            (wand && !HasWandSkillPrefix()) ||
+            ((rareWeapon || magicWeapon) && !HasSide(Physical(), CraftAffix.Prefix, 140)) ||
+            (rareWeapon && !HasSide(FlatPhysical(), CraftAffix.Prefix, 1)))
+            return Unavailable("Crafting details unavailable; verify affix types in the advanced description.");
+
+        var result = new List<InsightLine>();
+        if (fastBoots || skillAmulet || resistanceGear)
+        {
+            string life = itemClass == "Gloves" || fastBoots || skillAmulet ? "100-119" : "120-139";
+            result.Add(new($"Greater Essence of the Body: {life} life when upgrading an eligible magic item to rare.", InsightTone.Heading));
+        }
+        else if (magicWeapon)
+        {
+            if (missingWeaponFlat)
+                result.Add(new("Greater Essence of Abrasion: adds 21-32 to 36-54 physical damage on an eligible magic weapon.", InsightTone.Heading));
+            if (missingWeaponSpeed)
+                result.Add(new("Greater Essence of Haste: 23-25% attack speed when upgrading an eligible magic weapon to rare.", InsightTone.Heading));
+            result.Add(new("Choose one essence: a crafted modifier can prevent a later Perfect Essence; verify the item first.", InsightTone.Warning));
+        }
+        else if (wand)
+        {
+            if (missingSpellDamage)
+                result.Add(new("Greater Essence of Sorcery: 42-46% more spell damage on an eligible magic wand.", InsightTone.Heading));
+            if (missingCastSpeed)
+                result.Add(new("Greater Essence of Alacrity: 22-24% cast speed on an eligible magic wand.", InsightTone.Heading));
+            result.Add(new("Choose one essence; verify the spell type, modifier groups and later crafting plans.", InsightTone.Warning));
+        }
+        else if (rareWeapon)
+        {
+            result.Add(new("Perfect Essence of Battle: +3 attack skills; removes a random modifier.", InsightTone.Loss));
+            if (sides.Any(x => x == CraftAffix.Suffix))
+                result.Add(new("Omen of Dextral Crystallisation limits removal to a suffix, protecting the recognized physical prefixes; a valuable suffix can still be lost.", InsightTone.Warning));
+            result.Add(new("Abyss bones can remove a modifier on a full item; verify desecration eligibility.", InsightTone.Loss));
+            result.Add(new("Homogenising Exaltation uses an existing modifier type, not a chosen result; check tags and eligibility.", InsightTone.Note));
+        }
+        result.Add(new("Check for an existing crafted modifier; it can prevent an essence from being used.", InsightTone.Warning));
+        result.AddRange(CraftAffixOverview(magic, sides).Select(text => new InsightLine(text, InsightTone.Note)));
+        result.Add(new("Check affix groups, special mods, base value and currency cost first; no profit is guaranteed.", InsightTone.Warning));
+        return new(true, result);
     }
 }

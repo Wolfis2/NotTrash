@@ -15,16 +15,19 @@ public sealed class AffixStarsSettings : ISettings
         Value = "Endgame"
     };
 
-    [Menu("Show stars", "Also toggled by the star icon above the inventory grid.")]
+    [Menu("Show stars", "Also toggles crafting markers; use the star button above the inventory grid.")]
     public ToggleNode ShowStars { get; set; } = new(true);
 
     [Menu("Show in stash")]
     public ToggleNode ShowStash { get; set; } = new(true);
 
+    [Menu("Item frames", "Draw static frames around starred items and crafting opportunities.")]
+    public ToggleNode ShowItemFrames { get; set; } = new(true);
+
     [Menu("Highlight supported unique rolls", "A small curated set only; a star is not a price.")]
     public ToggleNode ShowUniques { get; set; } = new(true);
 
-    [Menu("Show hints and warnings", "Item hints, limited swap comparisons and a character resistance check; not a price or upgrade guarantee.")]
+    [Menu("Show hints and warnings", "Item and crafting hints, limited comparisons and resistance checks; not a price or upgrade guarantee.")]
     public ToggleNode ShowHints { get; set; } = new(true);
 
     [Menu("Alt-hover gear comparison", "Hold Alt over identified gear to view limited comparisons, including unstarred items. Requires hints and stars to be enabled.")]
@@ -32,4 +35,7 @@ public sealed class AffixStarsSettings : ISettings
 
     [Menu("Star size (%)")]
     public RangeNode<int> StarScale { get; set; } = new(100, 70, 160);
+
+    [Menu("Panel text size (%)", "Scales all NotTrash comparison, item and crafting panels.")]
+    public RangeNode<int> PanelScale { get; set; } = new(100, 80, 160);
 }

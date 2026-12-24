@@ -7,6 +7,26 @@ namespace AffixStars;
 
 public static partial class AffixRules
 {
+    public readonly record struct SocketedJewel(int TreeIndex, string BaseName, IReadOnlyList<Modifier> Mods);
+
+    public static bool IsRegularJewelBase(string baseName) =>
+        baseName is "Ruby" or "Emerald" or "Sapphire" or "Diamond";
+
+    public static int SelectJewelIndex(int count, int cycle)
+    {
+        if (count <= 0) return -1;
+        int index = cycle % count;
+        return index < 0 ? index + count : index;
+    }
+
+    public static IReadOnlyList<InsightLine> JewelSwapSection(SocketedJewel equipped, IReadOnlyList<Modifier> candidate)
+    {
+        var result = SwapSection($"Passive jewel ({equipped.BaseName}, index {equipped.TreeIndex})",
+            "PassiveJewels1", equipped.Mods, candidate, [], null, null, [], showResistances: false).ToList();
+        result.Add(new("Item modifiers only; socket, passive and build interactions are not evaluated.", InsightTone.Warning));
+        return result;
+    }
+
     [Flags]
     private enum JewelBuild
     {
@@ -68,7 +88,13 @@ public static partial class AffixRules
         }
 
         int minimum = profile == Profile.UberEndgame ? 3 : 2;
-        if (best.Length < minimum) return new Evaluation(0, []);
+        if (best.Length < minimum)
+        {
+            string why = rolls.Count == 0 ? "No supported jewel modifiers were recognized." :
+                !rolls.Values.Any(roll => roll.Anchor) ? "No supported anchor modifier was recognized for this jewel." :
+                $"Only {best.Length} compatible supported jewel modifier(s) including an anchor; this profile needs {minimum}.";
+            return new Evaluation(0, [], why);
+        }
         int stars = isMagic ? 1 : Math.Min(3, best.Length - 1);
         var reasons = new List<string> { "Compatible jewel modifiers for the same build; price-check before selling." };
         reasons.AddRange(best.Select(r => r.Reason));
@@ -169,7 +195,10 @@ public static partial class AffixRules
             }
         }
         int minimum = profile == Profile.UberEndgame ? 3 : 2;
-        if (!reasons.ContainsKey("radius") || reasons.Count < minimum) return new Evaluation(0, []);
+        if (!reasons.ContainsKey("radius") || reasons.Count < minimum)
+            return new Evaluation(0, [], !reasons.ContainsKey("radius")
+                ? "No supported radius upgrade was recognized; the Time-Lost rule needs one."
+                : $"The Time-Lost rule needs {minimum - 1} supported passive-effect modifier(s) with the radius upgrade.");
         var explanation = new List<string> { "Time-Lost radius and passive effects: value depends on the socket and allocated passives." };
         explanation.AddRange(reasons.Values);
         return new Evaluation(Math.Min(2, reasons.Count - 1), explanation);

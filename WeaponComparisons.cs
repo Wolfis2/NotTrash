@@ -8,6 +8,11 @@ public static partial class AffixRules
 {
     public readonly record struct WeaponHand(string ItemClass, IReadOnlyList<Modifier> Mods);
     public readonly record struct WeaponSwap(string Label, bool RemoveMain, bool RemoveOffhand, string Note = null);
+    private const string GiantBloodRequirement = "Requires Giant's Blood or an equivalent effect; verify weapon attribute requirements.";
+
+    public static IReadOnlyList<string> GiantBloodContext(bool? allocated) => allocated == true
+        ? ["Passive tree includes Giant's Blood; check its weapon-set allocation and tripled martial-weapon attribute requirements."]
+        : [];
 
     public static bool IsWeaponComparisonClass(string itemClass) =>
         WeaponClass(itemClass) != WeaponKind.Unknown;
@@ -64,7 +69,7 @@ public static partial class AffixRules
                 return [new("Off-hand", false, false, "A quiver requires a bow in this set.")];
             if (kind == WeaponKind.Offhand && mainKind is WeaponKind.Bow or WeaponKind.TwoHand)
                 return [new("Off-hand", false, false, "Incompatible with this two-handed weapon.")];
-            string note = mainKind == WeaponKind.Giant ? "Requires Giant's Blood or an equivalent effect." : null;
+            string note = mainKind == WeaponKind.Giant ? GiantBloodRequirement : null;
             return [new("Off-hand", false, true, note)];
         }
 
@@ -80,9 +85,9 @@ public static partial class AffixRules
                 bool compatibleOffhand = offClass == null || offKind == WeaponKind.Offhand ||
                     (offKind is WeaponKind.DualWield or WeaponKind.Giant && CanDualWield(candidate, offClass));
                 if (compatibleOffhand && offClass != null)
-                    plans.Add(new("Main hand", true, false, "Requires Giant's Blood or an equivalent effect."));
+                    plans.Add(new("Main hand", true, false, GiantBloodRequirement));
                 if (mainClass != null && CanDualWield(candidate, mainClass))
-                    plans.Add(new("Off-hand", false, true, "Requires Giant's Blood or an equivalent effect."));
+                    plans.Add(new("Off-hand", false, true, GiantBloodRequirement));
             }
             return plans;
         }
@@ -96,7 +101,7 @@ public static partial class AffixRules
         {
             if (mainClass != null && CanDualWield(candidate, mainClass))
                 plans.Add(new("Off-hand", false, true,
-                    mainKind == WeaponKind.Giant ? "Requires Giant's Blood or an equivalent effect." : null));
+                    mainKind == WeaponKind.Giant ? GiantBloodRequirement : null));
             else
                 plans.Add(new("Off-hand", false, false, "Requires a compatible weapon in the main hand."));
         }

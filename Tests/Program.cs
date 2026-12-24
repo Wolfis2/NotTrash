@@ -23,7 +23,7 @@ static void ExpectScoreWithBase(string itemClass, int expected, AffixRules.BaseS
 
 static void ExpectMagicSword(int expected, int itemLevel, AffixRules.BaseStats? stats, params AffixRules.Modifier[] mods)
 {
-    int actual = AffixRules.Score("Two Hand Sword", true, mods, stats, itemLevel);
+    int actual = AffixRules.Evaluate("Two Hand Sword", true, mods, stats, itemLevel, canCraft: true).Stars;
     if (actual != expected) throw new Exception($"Magic sword: expected {expected} stars at item level {itemLevel}, got {actual}");
 }
 
@@ -249,6 +249,48 @@ if (AffixRules.TryTranslateKnownStat("aura_skill_gem_level_+", [3], out _) ||
     !AffixRules.TryTranslateKnownStat("attack_skill_gem_level_+", [3, 4], out var extraStat) ||
     extraStat != null)
     throw new Exception("Unknown or incomplete stat values must not produce a known translation.");
+foreach (var (key, value, expected) in new (string, int, string)[]
+{
+    ("pinned_consumptions_+_vs_rare_or_unique_enemies", 1, "Pinned you inflict on Rare or Unique targets can be Consumed +1 time before being removed"),
+    ("stun_threshold_+%", 32, "32% increased Stun Threshold"),
+    ("local_hit_damage_stun_multiplier_+%", 77, "Causes 77% increased Stun Buildup"),
+    ("charm_duration_+%", 30, "30% increased Charm Effect Duration"),
+    ("local_charm_slots", 1, "Has 1 Charm Slot"),
+    ("local_charm_slots", 2, "Has 2 Charm Slots"),
+    ("global_armour_evasion_energy_shield_+%", 22, "22% increased Global Armour, Evasion and Energy Shield"),
+    ("local_weapon_purifies_corpse_on_killing_blow_chance_%", 100, "Purifies on Killing Blow"),
+    ("local_physical_damage_+%", 137, "137% increased Physical Damage"),
+    ("recover_%_maximum_life_on_kill", -1, "Lose 1% of maximum Life on Kill"),
+    ("recover_%_maximum_mana_on_kill", -1, "Lose 1% of maximum Mana on Kill"),
+    ("local_unique_greentusk", 1,
+        "Engage applies Parried on Hit while in Off-hand\n" +
+        "Hits do not remove the Parried Debuff while in your Main Hand\n" +
+        "All Hits count as Consuming the Parried Debuff while in your Main Hand"),
+    ("non_skill_base_all_damage_%_to_gain_as_fire_with_attacks", 18,
+        "Attacks Gain 18% of Damage as Extra Fire Damage"),
+    ("unique_goldshaper_apply_molten_gold_on_hit_if_heavy_stunned_an_enemy_in_past_10_seconds", 1,
+        "Inflicts Molten Gold on Hit if you have Heavy Stunned a target in the past 10 seconds"),
+    ("slams_create_jagged_ground_chance_%", 25, "25% chance for Slam Skills to create Jagged Ground")
+})
+    if (!AffixRules.TryTranslateKnownStat(key, [value], out var translation) || translation != expected)
+        throw new Exception($"Known live stat {key} must use its validated translation and actual value.");
+if (!AffixRules.TryTranslateKnownStat("local_charm_slots", [3], out var invalidSlots) || invalidSlots != null ||
+    !AffixRules.TryTranslateKnownStat("pinned_consumptions_+_vs_rare_or_unique_enemies", [2], out var invalidPin) || invalidPin != null ||
+    !AffixRules.TryTranslateKnownStat("local_weapon_purifies_corpse_on_killing_blow_chance_%", [], out var missingPurify) || missingPurify != null ||
+    !AffixRules.TryTranslateKnownStat("recover_%_maximum_life_on_kill", [1], out var otherLifeOnKill) || otherLifeOnKill != null ||
+    !AffixRules.TryTranslateKnownStat("recover_%_maximum_mana_on_kill", [-2], out var otherManaOnKill) || otherManaOnKill != null ||
+    !AffixRules.TryTranslateKnownStat("local_unique_greentusk", [0], out var otherGreentusk) || otherGreentusk != null ||
+    !AffixRules.TryTranslateKnownStat("non_skill_base_all_damage_%_to_gain_as_fire_with_attacks", [21], out var otherFireGain) || otherFireGain != null ||
+    !AffixRules.TryTranslateKnownStat("unique_goldshaper_apply_molten_gold_on_hit_if_heavy_stunned_an_enemy_in_past_10_seconds", [0], out var otherGold) || otherGold != null ||
+    !AffixRules.TryTranslateKnownStat("slams_create_jagged_ground_chance_%", [26], out var otherJaggedGround) || otherJaggedGround != null)
+    throw new Exception("Unexpected live stat values must not be translated speculatively.");
+if (!AffixRules.TryTranslateStatlessMod("BucklerImplicitDisplayParry1", 0, 0, out var parry) ||
+    parry != "Grants Skill: Parry" ||
+    AffixRules.TryTranslateStatlessMod("BucklerImplicitDisplayParry1", null, 0, out _) ||
+    AffixRules.TryTranslateStatlessMod("BucklerImplicitDisplayParry1", 0, null, out _) ||
+    AffixRules.TryTranslateStatlessMod("BucklerImplicitDisplayParry1", 1, 0, out _) ||
+    AffixRules.TryTranslateStatlessMod("OtherImplicit", 0, 0, out _))
+    throw new Exception("Only a verified, readable statless parry modifier may use the display-only translation.");
 var goodSwordBase = new AffixRules.BaseStats(0, 79, 131, 800, 20);
 ExpectMagicSword(1, 82, goodSwordBase, new AffixRules.Modifier("<unknown LocalPhysicalDamagePct:140>", 60));
 ExpectMagicSword(1, 82, goodSwordBase, new AffixRules.Modifier("155% increased Physical Damage", 75));
@@ -270,7 +312,7 @@ if (explainedSword.Stars != 1 || !swordReasons.Contains("475 physical DPS before
     !swordReasons.Contains("+3 to Level of all Attack Skills"))
     throw new Exception($"Missing sword explanation: {swordReasons}");
 var explainedCraft = AffixRules.Evaluate("Two Hand Sword", true,
-    [new("<unknown LocalPhysicalDamagePct:155>", 75)], goodSwordBase, 82);
+    [new("<unknown LocalPhysicalDamagePct:155>", 75)], goodSwordBase, 82, canCraft: true);
 string craftReasons = string.Join(" | ", explainedCraft.Reasons);
 if (explainedCraft.Stars != 1 || !craftReasons.Contains("item level 82") ||
     !craftReasons.Contains("155% physical") || !craftReasons.Contains("base physical DPS"))
@@ -285,6 +327,17 @@ if (explainedBoots.Stars != 1 || !bootReasons.Contains("Strong life and two diff
 var unmarked = AffixRules.Evaluate("Two Hand Sword", false, [new("+33 to Intelligence", 74)]);
 if (unmarked.Stars != 0 || unmarked.Reasons.Count != 0)
     throw new Exception("Unmarked items must not have an explanation.");
+var unmarkedMagic = AffixRules.Evaluate("Body Armour", true, [new("+41% to Fire Resistance", 82)]);
+var unmarkedRare = AffixRules.Evaluate("Ring", false, [new("+120 to maximum Life", 54)]);
+var unmarkedBoots = AffixRules.Evaluate("Boots", false, [new("+157 to maximum Life", 60)]);
+var unmarkedUber = AffixRules.Evaluate("Ring", true, [new("+120 to maximum Life", 54)],
+    itemLevel: 81, profile: AffixRules.Profile.UberEndgame);
+if (!unmarked.NotFlaggedReason.Contains("No supported premium") ||
+    !unmarkedMagic.NotFlaggedReason.Contains("magic-item rule") ||
+    !unmarkedRare.NotFlaggedReason.Contains("three supported categories; 1 recognized") ||
+    !unmarkedBoots.NotFlaggedReason.Contains("movement speed") ||
+    !unmarkedUber.NotFlaggedReason.Contains("item level 82+"))
+    throw new Exception("Unstarred gear should explain the actual screening condition without changing its score.");
 AffixRules.Modifier[] earlyBoots = [new("10% increased Movement Speed", 1), new("+11% to Fire Resistance", 12)];
 ExpectProfile(AffixRules.Profile.Levelling, "Boots", true, 83, 10, 1, earlyBoots);
 ExpectProfile(AffixRules.Profile.LeagueStart, "Boots", true, 83, 10, 0, earlyBoots);
@@ -412,6 +465,15 @@ ExpectProfile(AffixRules.Profile.UberEndgame, "Jewel", false, 1, 1, 2,
 var explainedJewel = AffixRules.Evaluate("Jewel", true, swordJewel);
 if (!string.Join(" | ", explainedJewel.Reasons).Contains("Rage on Melee Hit"))
     throw new Exception("Jewel explanation must identify the matching rolls.");
+var incompatibleJewel = AffixRules.Evaluate("Jewel", false,
+    [new("12% increased Damage with Swords", 1), new("12% increased Damage with Bows", 1)]);
+var jewelWithoutAnchor = AffixRules.Evaluate("Jewel", false,
+    [new("18% increased Critical Damage Bonus", 1), new("4% increased Attack Speed", 1)]);
+var jewelUber = AffixRules.Evaluate("Jewel", true, swordJewel, profile: AffixRules.Profile.UberEndgame);
+if (!incompatibleJewel.NotFlaggedReason.Contains("Only 1 compatible") ||
+    !jewelWithoutAnchor.NotFlaggedReason.Contains("anchor") ||
+    !jewelUber.NotFlaggedReason.Contains("needs 3"))
+    throw new Exception("Unstarred jewels must explain compatibility and profile limits.");
 ExpectScore("Time-Lost Jewel", true, 1,
     new("Upgrades Radius to Medium", 1), new("16% increased Effect of Notable Passive Skills in Radius", 1));
 ExpectScore("Time-Lost Jewel", false, 2,
@@ -427,12 +489,49 @@ ExpectProfile(AffixRules.Profile.UberEndgame, "Time-Lost Jewel", false, 1, 1, 0,
 ExpectProfile(AffixRules.Profile.UberEndgame, "Time-Lost Jewel", false, 1, 1, 2,
     new("Upgrades Radius to Large", 1), new("16% increased Effect of Notable Passive Skills in Radius", 1),
     new("16% increased Effect of Small Passive Skills in Radius", 1));
+var noJewelRadius = AffixRules.Evaluate("Time-Lost Jewel", true,
+    [new("16% increased Effect of Notable Passive Skills in Radius", 1)]);
+var noJewelEffect = AffixRules.Evaluate("Time-Lost Jewel", true, [new("Upgrades Radius to Medium", 1)]);
+if (!noJewelRadius.NotFlaggedReason.Contains("radius upgrade") ||
+    !noJewelEffect.NotFlaggedReason.Contains("1 supported passive-effect"))
+    throw new Exception("Unstarred Time-Lost jewels must explain their missing radius or effect.");
 
 static void ExpectUnique(string name, string itemClass, int expected, params AffixRules.Modifier[] mods)
 {
     var result = AffixRules.EvaluateUnique(name, itemClass, mods);
     if (result.Stars != expected) throw new Exception($"{name}: expected {expected} unique stars, got {result.Stars}");
 }
+ExpectUnique("Black Sun Crest", "Helmet", 1, new("14% increased [Strength|Strength]", 1),
+    new("12% increased Dexterity", 1), new("15% increased Intelligence", 1));
+ExpectUnique("Black Sun Crest", "Helmet", 0, new("13% increased Strength", 1),
+    new("16% increased Dexterity", 1));
+ExpectUnique("Black Sun Crest", "Helmet", 0, new("15% increased Strength", 1),
+    new("14% increased Strength", 1));
+ExpectUnique("Black Sun Crest", "Body Armour", 0, new AffixRules.Modifier("15% increased Strength", 1));
+if (!string.Join(" ", AffixRules.EvaluateUnique("Black Sun Crest", "Helmet",
+        [new("14% increased Strength", 1)]).Reasons).Contains("5-15%"))
+    throw new Exception("Black Sun Crest guidance must identify the verified roll range.");
+ExpectUnique("Hand of Wisdom and Action", "Gloves", 1, new("+24 to Dexterity", 1),
+    new("+25 to [Intelligence|Intelligence]", 1));
+ExpectUnique("Hand of Wisdom and Action", "Gloves", 0, new("+23 to Dexterity", 1),
+    new("+25 to Intelligence", 1));
+ExpectUnique("Hand of Wisdom and Action", "Gloves", 0, new AffixRules.Modifier("+24 to Dexterity and Intelligence", 1));
+ExpectUnique("Hand of Wisdom and Action", "Gloves", 0, new("+24 to Dexterity", 1),
+    new("+25 to Dexterity", 1), new("+25 to Intelligence", 1));
+ExpectUnique("Aegis Aurora", "CrestShield", 1, new("290% increased Armour and Energy Shield", 1),
+    new("+24% to all Elemental Resistances", 1));
+ExpectUnique("Aegis Aurora", "Shield", 0, new("289% increased Armour and Energy Shield", 1),
+    new("+25% to all Elemental Resistances", 1));
+ExpectUnique("Aegis Aurora", "Shield", 0, new("300% increased Armour and Energy Shield", 1),
+    new("+23% to all Elemental Resistances", 1));
+ExpectUnique("Aegis Aurora", "Shield", 0, new("300% increased Armour and Energy Shield", 1),
+    new("+25% to all Elemental Resistances", 1), new("+24% to all Elemental Resistances", 1));
+ExpectUnique("Greentusk", "One Hand Sword", 1, new("14% increased Attack Speed", 1),
+    new("+19 to Dexterity", 1));
+ExpectUnique("Greentusk", "One Hand Sword", 0, new("13% increased Attack Speed", 1),
+    new("+20 to Dexterity", 1));
+ExpectUnique("Greentusk", "One Hand Sword", 0, new("15% increased Attack Speed", 1),
+    new("+19 to Dexterity", 1), new("+20 to Dexterity", 1));
 ExpectUnique("Ingenuity", "Belt", 1, new("28% increased bonuses gained from left Equipped Ring", 1),
     new("30% increased bonuses gained from right Equipped Ring", 1));
 ExpectUnique("Ingenuity", "Belt", 0, new("27% increased bonuses gained from left Equipped Ring", 1),
@@ -619,6 +718,12 @@ if (AffixRules.IngenuityComparisonUnavailable("Ring", false, false) != null ||
 if (!string.Join(" ", AffixRules.CraftAffixOverview(false,
         [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix]))
         .Contains("2 recognized prefix(es), 1 suffix(es)") ||
+    !string.Join(" ", AffixRules.CraftAffixOverview(false,
+        [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix]))
+        .Contains("up to 1 prefix and 2 suffix spaces") ||
+    !string.Join(" ", AffixRules.CraftAffixOverview(true,
+        [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix]))
+        .Contains("up to 0 prefix and 0 suffix spaces") ||
     !string.Join(" ", AffixRules.CraftAffixOverview(true, [AffixRules.CraftAffix.Prefix, null])).Contains("unavailable") ||
     !string.Join(" ", AffixRules.CraftAffixOverview(true, [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix])).Contains("unavailable") ||
     !string.Join(" ", AffixRules.CraftAffixOverview(false, [])).Contains("unavailable"))
@@ -631,6 +736,11 @@ if (!string.Join(" ", AffixRules.SpiritSwapWarnings("Amulet", 10, spiritOld, spi
     !string.Join(" ", AffixRules.SpiritSwapWarnings("Amulet", null, spiritOld, spiritNew)).Contains("unreserved Spirit unavailable") ||
     !string.Join(" ", AffixRules.SpiritSwapWarnings("Amulet", -1, spiritOld, spiritNew)).Contains("unreserved Spirit unavailable"))
     throw new Exception("Spirit swap warnings must check losses against readable unreserved Spirit without inventing zero.");
+if (!string.Join(" ", AffixRules.SpiritSwapWarnings("Amulet", 10,
+        [new("+40 to Spirit", 1)], [new("+20 to Spirit while on Low Life", 1)])).Contains("Spirit impact unavailable") ||
+    !string.Join(" ", AffixRules.SpiritSwapWarnings("Amulet", 10,
+        [new("<unknown MysteryStat:1>", 1)], [])).Contains("Spirit impact unavailable"))
+    throw new Exception("Unsupported Spirit or untranslated modifiers must make Spirit impact unavailable.");
 var spellSkillHint = string.Join(" ", AffixRules.SkillBarHints(
     [new("+2 to Level of all Spell Skills", 1)], new(true, false)));
 if (!spellSkillHint.Contains("spell") || !spellSkillHint.Contains("main skill") ||
@@ -642,6 +752,13 @@ if (!spellSkillHint.Contains("spell") || !spellSkillHint.Contains("main skill") 
 AffixRules.Modifier[] oldSkillLevels = [new("+2 to Level of all Spell Skills", 1), new("+1 to Level of all Attack Skills", 1)];
 AffixRules.Modifier[] newSkillLevels = [new("+3 to Level of all Spell Skills", 1), new("+1 to Level of all Attack Skills", 1)];
 var skillGainHint = string.Join(" ", AffixRules.SkillBarGainHints(oldSkillLevels, newSkillLevels, new(true, true)));
+AffixRules.SkillBarEntry[] skillEntries = [new("Fireball", true, false), new("Fireball", true, false),
+    new("Strike", false, true), new("Ice Nova", true, false)];
+var namedSkillHint = string.Join(" ", AffixRules.SkillBarGainHints(oldSkillLevels, newSkillLevels, new(true, true), skillEntries));
+if (!namedSkillHint.Contains("Fireball, Ice Nova") || namedSkillHint.Contains("Strike") ||
+    !namedSkillHint.Contains("check the skill and weapon set") ||
+    AffixRules.SkillBarGainHints(oldSkillLevels, oldSkillLevels, new(true, true), skillEntries).Count != 0)
+    throw new Exception("Named skill examples must match the gained category without asserting an upgrade.");
 if (!skillGainHint.Contains("spell") || skillGainHint.Contains("attack") || !skillGainHint.Contains("weapon set") ||
     AffixRules.SkillBarGainHints(oldSkillLevels, newSkillLevels, new(false, true)).Count != 0 ||
     AffixRules.SkillBarGainHints(oldSkillLevels, newSkillLevels, null).Count != 0 ||
@@ -651,6 +768,14 @@ if (!skillGainHint.Contains("spell") || skillGainHint.Contains("attack") || !ski
     !string.Join(" ", AffixRules.SkillBarGainHints([], newSkillLevels, new(true, true))).Contains("spell and attack") ||
     !string.Join(" ", AffixRules.SkillBarGainHints([], [new("+1 to Level of all Attack Skills", 1)], new(false, true))).Contains("attack"))
     throw new Exception("Skill-bar swap hints require a recognized gain and a matching readable category.");
+if (!string.Join(" ", AffixRules.SkillBarHints([new("25% increased Spell Damage", 1)], new(true, false))).Contains("spell") ||
+    !string.Join(" ", AffixRules.SkillBarGainHints(
+        [new("10% increased Attack Speed", 1)], [new("15% increased Attack Speed", 1)], new(false, true))).Contains("attack") ||
+    AffixRules.SkillBarGainHints([], [new("15% increased Attack Speed", 1, true)], new(false, true)).Count != 0 ||
+    AffixRules.SkillBarGainHints([], [new("15% increased Accuracy Rating", 1, true)], new(false, true)).Count != 0 ||
+    AffixRules.SkillBarGainHints([], [new("15% increased Cast Speed while on Low Life", 1)], new(true, false)).Count != 0 ||
+    AffixRules.SkillBarHints([new("25% increased Spell Damage", 1)], new(false, true)).Count != 0)
+    throw new Exception("Build hints must use supported global modifiers and the matching skill category only.");
 var emptyGearHint = string.Join(" ", AffixRules.EmptyGearHints(
     [("helmet", 0), ("amulet", 1), ("left ring", null), ("right ring", 0), ("belt", -1)]));
 if (!emptyGearHint.Contains("helmet, right ring") || emptyGearHint.Contains("amulet") ||
@@ -669,7 +794,27 @@ if (!prismMatch.Contains("includes Spark") || !prismMatch.Contains("verify") ||
     AffixRules.PrismSkillBarHints([new("+2 to Level of all Spark Skills", 1)], ["Spark"]).Count != 1 ||
     AffixRules.PrismSkillBarHints([new("+4 to Level of all Spark Skills", 1)], ["Spark"]).Count != 0)
     throw new Exception("Prism skill hints must only match exact names for supported rolls.");
+var priceHints = string.Join(" ", AffixRules.PriceCheckHints("Ring",
+    [new("+120 to maximum Life", 54), new("+41% to [Resistances|Fire Resistance]", 82),
+     new("+24% to Chaos Resistance", 81)]));
+if (!priceHints.Contains("+120 to maximum Life") || !priceHints.Contains("+41% to Fire Resistance") ||
+    priceHints.Contains("Chaos") || !priceHints.Contains("minimum") ||
+    AffixRules.PriceCheckHints("Ring", [new("+119 to maximum Life", 46), new("<unknown Mystery:1>", 1)]).Count != 0)
+    throw new Exception("Trade hints must use at most two readable, supported premium rolls.");
+if (!AffixRules.ItemVerdict(1, false, true, true, true).Text.Contains("crafting risks") ||
+    !AffixRules.ItemVerdict(1, false, true, false, true).Text.Contains("price-check") ||
+    !AffixRules.ItemVerdict(0, false, true, false, true).Text.Contains("not a sell or upgrade verdict") ||
+    !AffixRules.ItemVerdict(0, true, false, false, true).Text.Contains("disabled") ||
+    AffixRules.ItemVerdict(1, false, true, true, false).Tone != AffixRules.InsightTone.Warning)
+    throw new Exception("Item verdicts must distinguish crafting, screening, disabled unique stars and unreadable modifiers.");
 AffixRules.Attributes currentAttributes = new(245, 165, 95);
+if (!AffixRules.IsSocketedSkillGemPath("Metadata/Items/Gems/SkillGemSpark") ||
+    AffixRules.IsSocketedSkillGemPath("Metadata/Items/Gems/SkillGemUncutTier10") ||
+    AffixRules.IsSocketedSkillGemPath("Metadata/Items/Gems/SkillGemPlayerDefault") ||
+    AffixRules.IsSocketedSkillGemPath("Metadata/Items/Gems/SkillGemUnusable") ||
+    AffixRules.IsSocketedSkillGemPath("Metadata/Items/Gems/SupportGemFastForward") ||
+    AffixRules.IsSocketedSkillGemPath(null))
+    throw new Exception("Only real skill gems should be considered for socketed gem requirements.");
 AffixRules.GearRequirement[] gearRequirements =
 [
     new("Ring1", "old ring", new(240, 0, 0)),
@@ -677,6 +822,21 @@ AffixRules.GearRequirement[] gearRequirements =
     new("Boots1", "boots", new(0, 160, 0)),
     new("<candidate>", "new item", new(0, 0, 110))
 ];
+var attributeBuffer = string.Join(" ", AffixRules.AttributeBufferHints(currentAttributes,
+    [new("Gloves1", "gloves", new(230, 0, 0)), new("Boots1", "boots", new(0, 160, 0))]));
+var attributeShortfall = string.Join(" ", AffixRules.AttributeBufferHints(currentAttributes,
+    [new("Boots1", "boots", new(0, 170, 0))]));
+if (!attributeBuffer.Contains("boots needs 160 Dexterity") || !attributeBuffer.Contains("estimated buffer 5") ||
+    !attributeBuffer.Contains("skill requirements") || !attributeShortfall.Contains("estimated shortfall 5") ||
+    AffixRules.AttributeBufferHints(null, gearRequirements).Count != 0 ||
+    AffixRules.AttributeBufferHints(currentAttributes, [new("Gloves1", "gloves", new(200, 0, 0))]).Count != 0 ||
+    AffixRules.AttributeBufferHints(currentAttributes, []).Count != 0)
+    throw new Exception("Gear attribute guidance must identify only a tight readable requirement buffer.");
+var gemWarning = string.Join(" ", AffixRules.AttributeRequirementWarnings("Ring", "Ring1", currentAttributes,
+    [new("+10 to Dexterity", 1)], [],
+    [new("<socketed skill>", "a socketed skill gem", new(0, 160, 0))]));
+if (!gemWarning.Contains("estimated Dexterity 155; a socketed skill gem needs 160"))
+    throw new Exception("Readable socketed skill-gem requirements must be included in attribute-loss warnings.");
 var requirementWarnings = string.Join(" ", AffixRules.AttributeRequirementWarnings(
     "Left ring", "Ring1", currentAttributes,
     [new("+30 to Strength", 1), new("+10 to Dexterity", 1)],
@@ -695,11 +855,134 @@ if (AffixRules.AttributeRequirementWarnings("Belt", "Belt1", currentAttributes,
         [new("+10 to Strength", 1)], [new("+10 to Strength", 1)],
         [new("Gloves1", "gloves", new(245, 0, 0))]).Count != 0)
     throw new Exception("No direct attribute loss must not produce an estimated gear-break warning.");
+var attributeSection = AffixRules.SwapSection("Left ring", "Ring1",
+    [new("+30 to Strength", 1), new("+10 to Dexterity", 1)],
+    [new("+5 to Strength", 1)], [], null, currentAttributes, gearRequirements, false);
+if (!attributeSection.Any(x => x.Text.Contains("Strength 220, Dexterity 155, Intelligence 95") &&
+                               x.Text.Contains("direct modifiers only")) ||
+    !attributeSection.Any(x => x.Text.Contains("skill requirements") && x.Tone == AffixRules.InsightTone.Warning))
+    throw new Exception("Attribute comparisons must show direct estimates and explain their limitations.");
+var uncertainAttributes = AffixRules.ProjectAttributes(currentAttributes,
+    [new("+30 to Strength", 1), new("+20 to Strength while on Low Life", 1),
+     new("+10 to Dexterity", 1)], []);
+if (uncertainAttributes[0].DirectChange != null || uncertainAttributes[1].DirectChange != -10 ||
+    uncertainAttributes[2].DirectChange != 0)
+    throw new Exception("Unsupported attribute effects must leave affected estimates unavailable.");
+var uncertainWarnings = string.Join(" ", AffixRules.AttributeRequirementWarnings(
+    "Left ring", "Ring1", currentAttributes,
+    [new("+30 to Strength", 1), new("+20 to Strength while on Low Life", 1), new("+10 to Dexterity", 1)],
+    [], gearRequirements));
+if (uncertainWarnings.Contains("estimated Strength") || !uncertainWarnings.Contains("estimated Dexterity 155") ||
+    !uncertainWarnings.Contains("new item needs 110 Intelligence"))
+    throw new Exception("Unknown effects must suppress only affected estimates, not direct unmet requirements.");
+var unknownAttributeSection = AffixRules.SwapSection("Left ring", "Ring1",
+    [new("<unknown MysteryStat:12>", 1), new("+30 to Strength", 1)], [], [], null,
+    currentAttributes, gearRequirements, false);
+if (!unknownAttributeSection.Any(x => x.Text.Contains("Strength unavailable, Dexterity unavailable, Intelligence unavailable")) ||
+    unknownAttributeSection.Any(x => x.Text.Contains("estimated Strength")))
+    throw new Exception("Untranslated modifiers must not produce precise attribute estimates.");
+if (AffixRules.ProjectAttributes(currentAttributes, [], [new("10% increased Attributes", 1)])
+    .Any(x => x.DirectChange != null))
+    throw new Exception("Unsupported all-attribute effects must make each attribute estimate unavailable.");
 AffixRules.ResistanceReading[] currentResistances =
 [
     new("Fire", 75, null, 109), new("Cold", 75, null, 80),
     new("Lightning", 75, null, 84), new("Chaos", 56, null, 56)
 ];
+AffixRules.TryTranslateKnownStat("recover_%_maximum_life_on_kill", [-1], out var lifeOnKillPenalty);
+AffixRules.TryTranslateKnownStat("recover_%_maximum_mana_on_kill", [-1], out var manaOnKillPenalty);
+AffixRules.TryTranslateKnownStat("local_unique_greentusk", [1], out var greentuskEffect);
+AffixRules.TryTranslateStatlessMod("BucklerImplicitDisplayParry1", 0, 0, out var parryDisplay);
+var observedUniqueSwap = AffixRules.SwapSection("Shield", "Offhand1",
+    [new(lifeOnKillPenalty, 1), new(manaOnKillPenalty, 1), new(parryDisplay, 1), new("+20% to Fire Resistance", 1)],
+    [new(greentuskEffect, 1), new("+10% to Cold Resistance", 1)], currentResistances, null, null, []);
+if (observedUniqueSwap[4].Text != "Fire 89%" || observedUniqueSwap[5].Text != "Cold 90%" ||
+    !observedUniqueSwap.Any(line => line.Text.Contains("Lose 1% of maximum Life on Kill")) ||
+    !observedUniqueSwap.Any(line => line.Text.Contains("Engage applies Parried on Hit while in Off-hand")))
+    throw new Exception("Verified live unique effects must stay visible without blocking resistance estimates.");
+AffixRules.TryTranslateKnownStat("non_skill_base_all_damage_%_to_gain_as_fire_with_attacks", [18], out var goldshaperFire);
+AffixRules.TryTranslateKnownStat("unique_goldshaper_apply_molten_gold_on_hit_if_heavy_stunned_an_enemy_in_past_10_seconds", [1], out var goldshaperEffect);
+AffixRules.TryTranslateKnownStat("slams_create_jagged_ground_chance_%", [25], out var jaggedGround);
+var goldshaperSwap = AffixRules.SwapSection("Main hand", "Weapon1", [],
+    [new(goldshaperFire, 1, true), new(goldshaperEffect, 1, true), new(jaggedGround, 1, true),
+     new("+31% to Fire Resistance", 1)], currentResistances, null, null, []);
+if (goldshaperSwap[4].Text != "Fire 140%" || goldshaperSwap[5].Text != "Cold 80%" ||
+    !goldshaperSwap.Any(line => line.Text.Contains("Attacks Gain 18% of Damage as Extra Fire Damage")) ||
+    !goldshaperSwap.Any(line => line.Text.Contains("25% chance for Slam Skills to create Jagged Ground")))
+    throw new Exception("Observed Goldshaper effects must remain visible without blocking resistance estimates.");
+if (AffixRules.SelectJewelIndex(0, 0) != -1 ||
+    AffixRules.SelectJewelIndex(3, -1) != 2 || AffixRules.SelectJewelIndex(3, 4) != 1 ||
+    !AffixRules.IsRegularJewelBase("Ruby") || AffixRules.IsRegularJewelBase("Time-Lost Ruby"))
+    throw new Exception("Passive jewel cycling must wrap and exclude special jewel bases.");
+var jewelSwap = AffixRules.JewelSwapSection(
+    new(4, "Ruby", [new("12% increased Damage with Swords", 1), new("3% increased Attack Speed", 1)]),
+    [new("9% increased Damage with Swords", 1), new("4% increased Cast Speed", 1),
+     new("Minions deal 10% increased Damage", 1), new("Gain 1 Rage on Melee Hit", 1)]);
+if (jewelSwap[0].Text != "Passive jewel (Ruby, index 4)" ||
+    !jewelSwap.Any(line => line.Tone == AffixRules.InsightTone.Gain &&
+        line.Text.Contains("+4% inc. Cast Speed") && line.Text.Contains("+10% inc. Minion Damage")) ||
+    !jewelSwap.Any(line => line.Tone == AffixRules.InsightTone.Loss &&
+        line.Text.Contains("-3% inc. Damage with Swords") && line.Text.Contains("-3% inc. Attack Speed")) ||
+    !jewelSwap.Any(line => line.Text.Contains("Gain 1 Rage on Melee Hit")) ||
+    !jewelSwap.Any(line => line.Tone == AffixRules.InsightTone.Warning && line.Text.Contains("not evaluated")) ||
+    jewelSwap.Any(line => line.Text.Contains("Resistances after swap")))
+    throw new Exception("Jewel comparison must show item-mod deltas, unsupported effects and limitations.");
+var zeroFire = AffixRules.ResolveResistanceZeros(
+    [new("Fire", null, null), new("Cold", 75, null, 86), new("Lightning", 75, null, 83), new("Chaos", 12, null, 12)]);
+var zeroFireSwap = AffixRules.ProjectResistances(zeroFire, [new("+45% to Fire Resistance", 1)], []);
+if (zeroFire[0].Current != 0 || zeroFire[0].Uncapped != 0 || zeroFireSwap[0].Uncapped != -45)
+    throw new Exception("A zero omitted from a coherent resistance snapshot must project from zero.");
+var incompleteResistanceSnapshot = AffixRules.ResolveResistanceZeros(
+    [new("Fire", null, null), new("Cold", 75, null, 86), new("Lightning", null, null), new("Chaos", null, null)]);
+var cappedWithoutUncapped = AffixRules.ResolveResistanceZeros(
+    [new("Fire", 75, null), new("Cold", 75, null, 86), new("Lightning", 75, null, 83), new("Chaos", 12, null, 12)]);
+var observedReadings = AffixRules.ResolveResistanceZeros(
+    [new("Fire", 75, null), new("Cold", 75, null, 75),
+     new("Lightning", 75, null, 95), new("Chaos", 71, null, 118)]);
+var observedHelmet = AffixRules.SwapSection("Helmet", "Helm1", [new("40% increased [Armour|Armour]", 1)],
+    [new("+10% to [Resistances|Cold Resistance]", 1)], observedReadings, null, null, []);
+if (observedHelmet[4].Text != "Fire unavailable" || observedHelmet[5].Text != "Cold 85%" ||
+    observedHelmet[6].Text != "Lightning 95%" || observedHelmet[7].Text != "Chaos 118%")
+    throw new Exception("The observed capped-fire snapshot must not guess its missing uncapped value or hide other readable resistances.");
+var observedUntranslatedBelt = AffixRules.SwapSection("Belt", "Belt1",
+    [new("+34% to [Resistances|Lightning Resistance]", 1), new("<unknown VirtualCharmEffectPct:30>", 1)],
+    [new("+37% to [Resistances|Cold Resistance]", 1)], observedReadings, null, null, []);
+var observedBeltResistances = observedUntranslatedBelt.Where(x => x.Tone is AffixRules.InsightTone.Fire or
+    AffixRules.InsightTone.Cold or AffixRules.InsightTone.Lightning or AffixRules.InsightTone.Chaos).ToArray();
+if (observedBeltResistances.Length != 4 || !observedBeltResistances.All(x => x.Text.EndsWith(" unavailable")))
+    throw new Exception("An observed untranslated belt modifier must not produce certain resistance projections.");
+if (!AffixRules.TryTranslateKnownStat("flask_charges_gained_+%", [27], out var flaskCharges) ||
+    flaskCharges != "27% increased Flask Charges gained" ||
+    !AffixRules.TryTranslateKnownStat("flask_charges_gained_+%", [28], out var unsupportedFlaskCharges) ||
+    unsupportedFlaskCharges != null)
+    throw new Exception("The observed flask-charge fallback must not guess unverified values.");
+var flaskBelt = AffixRules.ProjectResistances(currentResistances,
+    [new(flaskCharges, 1), new("+10% to Fire Resistance", 1)], []);
+if (flaskBelt[0].Uncapped != 99 || !flaskBelt.All(x => x.Uncapped.HasValue))
+    throw new Exception("The verified flask modifier must not make unrelated resistances unavailable.");
+if (!AffixRules.TryTranslateKnownStat("skill_speed_+%", [10], out var skillSpeed) ||
+    skillSpeed != "10% increased Skill Speed" ||
+    !AffixRules.TryTranslateKnownStat("skill_speed_+%", [11], out var unsupportedSkillSpeed) ||
+    unsupportedSkillSpeed != null ||
+    !string.Join(" ", AffixRules.SwapChanges([], [new(skillSpeed, 1)], true)).Contains("+10% inc. Skill Speed") ||
+    !string.Join(" ", AffixRules.SkillBarGainHints([], [new(skillSpeed, 1)], new(true, true))).Contains("spell and attack"))
+    throw new Exception("Observed skill-speed translations must be conservative and appear in comparisons.");
+AffixRules.TryTranslateKnownStat("pinned_consumptions_+_vs_rare_or_unique_enemies", [1], out var pinText);
+var observedGloveSnapshot = AffixRules.SwapSection("Gloves", "Gloves1",
+    [new(pinText, 1), new("+33% to [Resistances|Cold Resistance]", 1), new("+81 to maximum Life", 1)],
+    [], [new("Fire", 75, null, 75), new("Cold", 75, null, 95),
+         new("Lightning", 75, null, 118), new("Chaos", 71, null, 71)], null, null, []);
+if (observedGloveSnapshot[4].Text != "Fire 75%" || observedGloveSnapshot[5].Text != "Cold 62%" ||
+    observedGloveSnapshot[6].Text != "Lightning 118%" || observedGloveSnapshot[7].Text != "Chaos 71%" ||
+    !observedGloveSnapshot.Any(x => x.Text.Contains("Cold 75% to 62% (estimated)")))
+    throw new Exception("The verified non-resistance glove stat must not block projections or hide its cold-resistance risk.");
+var invalidSnapshot = AffixRules.ResolveResistanceZeros(
+    [new("Fire", null, null), new("Cold", 75, null, 86), new("Lightning", 9999, null, 83), new("Chaos", 12, null, 12)]);
+if (incompleteResistanceSnapshot[0].Uncapped.HasValue || cappedWithoutUncapped[0].Uncapped.HasValue ||
+    invalidSnapshot[0].Uncapped.HasValue ||
+    AffixRules.ResolveResistanceZeros([new("Fire", null, null), new("Cold", null, null),
+        new("Lightning", null, null), new("Chaos", null, null)]).Any(x => x.Uncapped.HasValue))
+    throw new Exception("Incomplete or inconsistent resistance data must not be interpreted as zero.");
 AffixRules.Modifier[] leftRing =
     [new("+20% to Fire Resistance", 1), new("+20% to Cold Resistance", 1), new("+10% to Chaos Resistance", 1)];
 AffixRules.Modifier[] rightRing = [new("+30% to Chaos Resistance", 1)];
@@ -748,8 +1031,50 @@ if (!incompleteSection.Any(x => x.Text == "Added (not evaluated): 50% increased 
     noChanges.Any(x => x.Text.Contains("(not evaluated)")))
     throw new Exception("Changed conditional modifiers must be shown neutrally and verbatim.");
 var blankSection = AffixRules.SwapSection("Ring", "Ring1", [new("", 1)], [], currentResistances, null, null, []);
-if (!blankSection.Any(x => x.Text == "Removed (not evaluated): (unreadable modifier)"))
-    throw new Exception("Blank item modifiers must not be silently treated as understood.");
+if (!blankSection.Any(x => x.Text == "Removed (not evaluated): (unreadable modifier)") ||
+    !blankSection.Any(x => x.Text == "Fire unavailable") ||
+    !AffixRules.HasResistanceModifier([new("", 1)], []))
+    throw new Exception("Unreadable modifiers must invalidate resistance projections, including weapon comparisons.");
+var untranslatedResistance = AffixRules.ProjectResistances(currentResistances, [new("<unknown MysteryStat:12>", 1)], []);
+if (untranslatedResistance.Any(r => r.Uncapped.HasValue) ||
+    !AffixRules.HasResistanceModifier([new("<unknown MysteryStat:12>", 1)], []))
+    throw new Exception("Untranslated modifiers must not produce certain resistance projections.");
+var knownWeaponStat = AffixRules.ProjectResistances(currentResistances,
+    [new("<unknown LocalPhysicalDamagePct:137>", 1, true)], []);
+if (knownWeaponStat[0].Uncapped != 109 ||
+    AffixRules.HasResistanceModifier([new("<unknown LocalPhysicalDamagePct:137>", 1, true)], []))
+    throw new Exception("A supported local physical translation must not invalidate resistances.");
+var riskSection = AffixRules.SwapSection("Left ring", "Ring1",
+    [new("+50% to Fire Resistance", 1), new("+5% to Cold Resistance", 1)], [],
+    currentResistances, null, null, []);
+if (!riskSection.Contains(new("Resistance risk: Fire 75% to 59% (estimated).", AffixRules.InsightTone.Warning)) ||
+    riskSection.Any(x => x.Text.StartsWith("Resistance risk: Cold")))
+    throw new Exception("Warn for estimated effective resistance losses, not a loss absorbed by overcap.");
+var unknownRisk = AffixRules.SwapSection("Ring", "Ring1", [new("+50% to Fire Resistance", 1)], [],
+    [new("Fire", 75, null)], null, null, []);
+var uncertainRisk = AffixRules.SwapSection("Ring", "Ring1",
+    [new("+50% to Fire Resistance while on Low Life", 1)], [], currentResistances, null, null, []);
+var capRisk = AffixRules.SwapSection("Ring", "Ring1", [new("+50% to Fire Resistance", 1)],
+    [new("+1% to all maximum Resistances", 1)], currentResistances, null, null, []);
+if (unknownRisk.Any(x => x.Text.StartsWith("Resistance risk:")) ||
+    uncertainRisk.Any(x => x.Text.StartsWith("Resistance risk:")) ||
+    capRisk.Any(x => x.Text.StartsWith("Resistance risk:")))
+    throw new Exception("Unreadable or unsupported resistance effects must not produce precise risk warnings.");
+var defenceOpportunity = AffixRules.SwapSection("Ring", "Ring1", [],
+    [new("+20% to Fire Resistance", 1)], [new("Fire", 40, 75, 40)], null, null, []);
+var cappedOpportunity = AffixRules.SwapSection("Ring", "Ring1", [],
+    [new("+50% to Fire Resistance", 1)], [new("Fire", 40, 75, 40)], null, null, []);
+var unknownOpportunity = AffixRules.SwapSection("Ring", "Ring1", [],
+    [new("+20% to Fire Resistance", 1), new("<unknown MysteryStat:1>", 1)],
+    [new("Fire", 40, 75, 40)], null, null, []);
+var unknownCapOpportunity = AffixRules.SwapSection("Ring", "Ring1", [], [new("+20% to Fire Resistance", 1)],
+    [new("Fire", 40, null, 40)], null, null, []);
+if (!defenceOpportunity.Any(x => x.Text.Contains("Fire 40% to 60% estimated; 15% below cap") &&
+                                 x.Tone == AffixRules.InsightTone.Gain) ||
+    !cappedOpportunity.Any(x => x.Text.Contains("Fire 40% to 75% estimated; 0% below cap")) ||
+    unknownOpportunity.Any(x => x.Text.StartsWith("Defence opportunity:")) ||
+    unknownCapOpportunity.Any(x => x.Text.StartsWith("Defence opportunity:")))
+    throw new Exception("Defence opportunities require a supported gain and a readable current cap.");
 var invalidDamageSection = AffixRules.SwapSection("Ring", "Ring1",
     [new("Adds 20 to 10 Fire Damage to Attacks", 1)], [], currentResistances, null, null, []);
 if (!invalidDamageSection.Any(x => x.Text == "Removed (not evaluated): Adds 20 to 10 Fire Damage to Attacks") ||
@@ -771,7 +1096,7 @@ if (unknownSection[7].Text != "Chaos 66%")
     throw new Exception("The comparison must show the uncapped value without a cap.");
 var fireAtUnknownCap = AffixRules.SwapSection("Ring", "Ring1", [], [new("+1% to Fire Resistance", 1)],
     [new("Fire", 75, null, 75)], null, null, []);
-if (fireAtUnknownCap[4].Text != "Fire 76%" || fireAtUnknownCap[5].Text != "Cold ?")
+if (fireAtUnknownCap[4].Text != "Fire 76%" || fireAtUnknownCap[5].Text != "Cold unavailable")
     throw new Exception("A readable uncapped gain must remain visible even when another resistance is unknown.");
 var knownMaximum = AffixRules.ProjectResistances([new("Cold", 75, 80, 75)], [], [new("+10% to Cold Resistance", 1)]);
 if (knownMaximum[1] != new AffixRules.ResistanceProjection("Cold", 80, 85))
@@ -807,13 +1132,13 @@ var defenceHints = AffixRules.ResistanceGuidance(
     new("Fire", 60, 75), new("Cold", 75, 75), new("Lightning", 70, 80), new("Chaos", -20, 75)
 ]);
 var defenceText = string.Join(" ", defenceHints);
-if (!defenceText.Contains("Fire: 60% (uncapped ?; cap 75%)") || !defenceText.Contains("Chaos: -20% (uncapped ?; cap 75%)") ||
+if (!defenceText.Contains("Fire: 60% (uncapped unavailable; cap 75%)") || !defenceText.Contains("Chaos: -20% (uncapped unavailable; cap 75%)") ||
     !defenceText.Contains("+15% Fire resistance") || defenceText.Contains("+95% Chaos"))
     throw new Exception($"Defence guidance should use the largest known elemental shortfall: {defenceText}");
 var unknownDefence = string.Join(" ", AffixRules.ResistanceGuidance(
     [new("Fire", 0, null), new("Cold", null, 75), new("Lightning", 150, 75), new("Chaos", -20, 0)]));
-if (!unknownDefence.Contains("Fire: 0% (uncapped ?; cap ?)") || !unknownDefence.Contains("Lightning: ? (uncapped ?; cap 75%)") ||
-    unknownDefence.Contains("Next defence check") || !unknownDefence.Contains("not zero"))
+if (!unknownDefence.Contains("Fire: 0% (uncapped unavailable; cap unavailable)") || !unknownDefence.Contains("Lightning: unavailable (uncapped unavailable; cap 75%)") ||
+    unknownDefence.Contains("Next defence check") || !unknownDefence.Contains("cannot be estimated"))
     throw new Exception($"Unknown values must not be treated as zero or a default cap: {unknownDefence}");
 if (!string.Join(" ", AffixRules.ResistanceGuidance([new("Fire", null, 75)])).Contains("unavailable"))
     throw new Exception("Missing current resistances must be reported as unavailable.");
@@ -847,37 +1172,148 @@ var inferredResistances = string.Join(" ", AffixRules.ResistanceGuidance(
 if (!inferredResistances.Contains("Fire: 75% (uncapped 109%; cap 75% inferred; +34% over cap)") ||
     !inferredResistances.Contains("Cold: 75% (uncapped 81%; cap 75% inferred; +6% over cap)") ||
     !inferredResistances.Contains("Lightning: 75% (uncapped 101%; cap 75% inferred; +26% over cap)") ||
-    !inferredResistances.Contains("Chaos: 56% (uncapped 56%; cap ?)"))
+    !inferredResistances.Contains("Chaos: 56% (uncapped 56%; cap unavailable)"))
     throw new Exception($"Infer caps only when a higher uncapped value demonstrates a cap: {inferredResistances}");
-var buildHints = AffixRules.ItemHints("Amulet", false, [new("+3 to Level of all [Melee] Skills", 75)], true);
+var buildHints = AffixRules.ItemHints("Amulet", [new("+3 to Level of all [Melee] Skills", 75)]);
 if (!string.Join(" ", buildHints).Contains("Eviscerate")) throw new Exception("Melee skill amulet should have a build hint.");
-var craftHints = AffixRules.ItemHints("Two Hand Sword", true, [new("140% increased Physical Damage", 75)], true);
-if (!string.Join(" ", craftHints).Contains("Greater Essence of Haste") ||
-    !string.Join(" ", craftHints).Contains("suffix"))
-    throw new Exception("Eligible sword should have conditional essence guidance.");
-var speedHints = AffixRules.ItemHints("Two Hand Sword", true,
-    [new("140% increased Physical Damage", 75), new("20% increased Attack Speed", 60)], true);
-if (string.Join(" ", speedHints).Contains("Greater Essence of Haste"))
-    throw new Exception("Do not suggest an attack-speed essence when the sword already has attack speed.");
-var corruptedHints = AffixRules.ItemHints("Two Hand Sword", true, [new("140% increased Physical Damage", 75)], false);
-if (string.Join(" ", corruptedHints).Contains("essence", StringComparison.OrdinalIgnoreCase) || !string.Join(" ", corruptedHints).Contains("restricted"))
-    throw new Exception("A corrupted or mirrored sword must not get an ordinary crafting recommendation.");
-if (string.Join(" ", AffixRules.ItemHints("Two Hand Sword", true, [new("140% increased Physical Damage", 75)], null)).Contains("essence", StringComparison.OrdinalIgnoreCase))
-    throw new Exception("Unknown item state must not get an ordinary crafting recommendation.");
+if (AffixRules.StyleItemReason("Profile: Endgame.").Tone != AffixRules.InsightTone.Note ||
+    AffixRules.StyleItemReason("+41% Fire Resistance (T1 fire resistance)").Tone != AffixRules.InsightTone.Highlight ||
+    AffixRules.StyleItemReason("Price-check before selling.").Tone != AffixRules.InsightTone.Warning ||
+    AffixRules.StyleItemReason("Unknown effect").Tone != AffixRules.InsightTone.Normal)
+    throw new Exception("Item explanations should style recognized rolls, cautions and neutral text consistently.");
 AffixRules.Modifier[] fastBoots = [new("30% increased Movement Speed", 65), new("+40% to Fire Resistance", 75)];
-var bootCraft = string.Join(" ", AffixRules.ItemHints("Boots", true, fastBoots, true, 46));
-if (!bootCraft.Contains("Greater Essence of the Body") || !bootCraft.Contains("100-119 life") ||
-    !bootCraft.Contains("modifier groups") ||
-    string.Join(" ", AffixRules.ItemHints("Boots", true, fastBoots, true, 45)).Contains("Essence of the Body") ||
-    string.Join(" ", AffixRules.ItemHints("Boots", true, fastBoots, true)).Contains("Essence of the Body") ||
-    string.Join(" ", AffixRules.ItemHints("Boots", false, fastBoots, true, 82)).Contains("Essence of the Body") ||
-    string.Join(" ", AffixRules.ItemHints("Boots", true, fastBoots, false, 82)).Contains("Essence of the Body") ||
-    string.Join(" ", AffixRules.ItemHints("Boots", true, fastBoots, null, 82)).Contains("Essence of the Body") ||
-    string.Join(" ", AffixRules.ItemHints("Boots", true,
-        [new("30% increased Movement Speed", 65), new("+60 to maximum Life", 33)], true, 82)).Contains("Essence of the Body") ||
-    string.Join(" ", AffixRules.ItemHints("Boots", true,
-        [new("25% increased Movement Speed", 46)], true, 82)).Contains("Essence of the Body"))
-    throw new Exception("Boot crafting guidance must require an eligible, known-state magic base without existing life.");
+var bootAdvice = AffixRules.CraftingHints("Boots", true, fastBoots, bootSides, true, 82);
+if (!bootAdvice.Opportunity || !string.Join(" ", bootAdvice.Lines.Select(x => x.Text)).Contains("100-119 life") ||
+    bootAdvice.Lines[^1].Tone != AffixRules.InsightTone.Warning)
+    throw new Exception("Fast boots should show the life essence and a caution.");
+var unknownBootAdvice = AffixRules.CraftingHints("Boots", true,
+    [new("30% increased Movement Speed", 65), new("<unknown MysteryStat:1>", 75)], bootSides, true, 82);
+if (unknownBootAdvice.Opportunity || !unknownBootAdvice.Lines.Any(x => x.Text.Contains("unavailable")))
+    throw new Exception("An untranslated affix must not produce an actionable crafting recommendation.");
+AffixRules.Modifier[] craftSword = [new("155% increased Physical Damage", 75)];
+AffixRules.CraftAffix?[] prefixOnly = [AffixRules.CraftAffix.Prefix];
+var swordAdvice = AffixRules.CraftingHints("Two Hand Sword", true, craftSword, prefixOnly, true, 82, goodSwordBase);
+if (!swordAdvice.Opportunity || !swordAdvice.Lines.Any(x => x.Text.Contains("23-25% attack speed")) ||
+    !swordAdvice.Lines.Any(x => x.Text.Contains("21-32 to 36-54 physical damage")) ||
+    !swordAdvice.Lines.Any(x => x.Text.Contains("prevent a later Perfect Essence")))
+    throw new Exception("Strong magic swords should show both essence alternatives and the crafted-mod tradeoff.");
+var swordWithSpeed = AffixRules.CraftingHints("Two Hand Sword", true,
+    [craftSword[0], new("20% increased Attack Speed", 60)],
+    [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix], true, 82, goodSwordBase);
+if (!swordWithSpeed.Opportunity || !swordWithSpeed.Lines.Any(x => x.Text.Contains("Essence of Abrasion")) ||
+    swordWithSpeed.Lines.Any(x => x.Text.Contains("Essence of Haste")))
+    throw new Exception("An existing speed suffix should suppress the speed option, not the physical option.");
+var swordWithFlat = AffixRules.CraftingHints("Two Hand Sword", true,
+    [new("155% increased Physical Damage\nAdds 20 to 40 Physical Damage", 75)],
+    prefixOnly, true, 82, goodSwordBase);
+if (!swordWithFlat.Opportunity || swordWithFlat.Lines.Any(x => x.Text.Contains("Essence of Abrasion")) ||
+    !swordWithFlat.Lines.Any(x => x.Text.Contains("Essence of Haste")))
+    throw new Exception("A flat physical hybrid should suppress the conflicting physical essence.");
+foreach (string weapon in new[] { "Two Hand Axe", "Two Hand Mace", "Warstaff", "Talisman" })
+{
+    var advice = AffixRules.CraftingHints(weapon, true, craftSword, prefixOnly, true, 82, goodSwordBase);
+    if (!advice.Opportunity || !advice.Lines.Any(x => x.Text.Contains("Essence of Abrasion")) ||
+        !advice.Lines.Any(x => x.Text.Contains("Essence of Haste")) ||
+        AffixRules.CraftingHints(weapon, true, craftSword, prefixOnly, true, 82, null).Opportunity ||
+        AffixRules.CraftingHints(weapon, true, craftSword, prefixOnly, true, 82, new(0, 12, 20, 800, 20)).Opportunity)
+        throw new Exception($"{weapon} should use the two-handed physical craft options only on a readable strong base.");
+}
+if (AffixRules.CraftingHints("Crossbow", true, craftSword, prefixOnly, true, 82, goodSwordBase).Opportunity)
+    throw new Exception("Melee-weapon haste guidance must not be used for ranged weapons.");
+if (AffixRules.Evaluate("Two Hand Sword", true, craftSword, goodSwordBase, 82, canCraft: false).Stars != 0 ||
+    AffixRules.Evaluate("Two Hand Sword", true, craftSword, goodSwordBase, 82, canCraft: null).Stars != 0)
+    throw new Exception("A restricted or unreadable sword must not receive a crafting-base star.");
+if (AffixRules.CraftingHints("Two Hand Sword", true, craftSword, prefixOnly, false, 82, goodSwordBase).Opportunity ||
+    AffixRules.CraftingHints("Two Hand Sword", true, craftSword, prefixOnly, null, 82, goodSwordBase).Opportunity ||
+    AffixRules.CraftingHints("Two Hand Sword", true, craftSword, prefixOnly, true, 82, null).Opportunity ||
+    AffixRules.CraftingHints("Two Hand Sword", true, craftSword, [null], true, 82, goodSwordBase).Opportunity ||
+    AffixRules.CraftingHints("Two Hand Sword", true, craftSword, [AffixRules.CraftAffix.Suffix], true, 82, goodSwordBase).Opportunity ||
+    AffixRules.CraftingHints("Boots", true, fastBoots, bootSides, true, 45).Opportunity ||
+    AffixRules.CraftingHints("Boots", true, fastBoots, [AffixRules.CraftAffix.Suffix, AffixRules.CraftAffix.Prefix], true, 82).Opportunity ||
+    AffixRules.CraftingHints("Boots", true,
+        [new("30% increased Movement Speed", 65), new("+60 to maximum Life", 33)], bootSides, true, 82).Opportunity)
+    throw new Exception("Crafting opportunities must reject restricted, unreadable and incompatible inputs.");
+var amuletAdvice = AffixRules.CraftingHints("Amulet", true, [new("+3 to Level of all Spell Skills", 75)],
+    [AffixRules.CraftAffix.Suffix], true, 82);
+if (!amuletAdvice.Opportunity || !amuletAdvice.Lines[0].Text.Contains("Essence of the Body"))
+    throw new Exception("A skill amulet should receive the applicable life essence option.");
+foreach (string gear in new[] { "Body Armour", "Helmet", "Gloves", "Belt", "Shield", "Buckler", "Targe" })
+{
+    var advice = AffixRules.CraftingHints(gear, true, [new("+36% to Cold Resistance", 75)],
+        [AffixRules.CraftAffix.Suffix], true, 82);
+    string lifeRange = gear == "Gloves" ? "100-119 life" : "120-139 life";
+    if (!advice.Opportunity || !advice.Lines.Any(x => x.Text.Contains(lifeRange)) ||
+        !advice.Lines.Any(x => x.Text.Contains("existing crafted modifier")))
+        throw new Exception($"{gear} with a strong resistance suffix should show its correct life essence option and crafted-mod warning.");
+}
+if (AffixRules.CraftingHints("Helmet", true, [new("+35% to Cold Resistance", 75)],
+        [AffixRules.CraftAffix.Suffix], true, 82).Opportunity ||
+    AffixRules.CraftingHints("Helmet", true, [new("+40% to Chaos Resistance", 75)],
+        [AffixRules.CraftAffix.Suffix], true, 82).Opportunity ||
+    AffixRules.CraftingHints("Helmet", true, [new("+40% to Fire Resistance", 75)],
+        [AffixRules.CraftAffix.Prefix], true, 82).Opportunity ||
+    AffixRules.CraftingHints("Helmet", true, [new("+40% to Fire Resistance", 75)],
+        [AffixRules.CraftAffix.Suffix], true, 81).Opportunity)
+    throw new Exception("Resistance crafting bases require a strong elemental suffix and sufficient item level.");
+foreach (string skill in new[] { "+3 to Level of all Spell Skills", "+4 to Level of all Fire Spell Skills",
+             "+4 to Level of all [Chaos|Chaos] Spell Skills", "+4 to Level of all Physical Spell Skills" })
+{
+    var advice = AffixRules.CraftingHints("Wand", true, [new(skill, 75)], prefixOnly, true, 80);
+    if (!advice.Opportunity || !advice.Lines.Any(x => x.Text.Contains("42-46% more spell damage")) ||
+        !advice.Lines.Any(x => x.Text.Contains("22-24% cast speed")) ||
+        !advice.Lines.Any(x => x.Tone == AffixRules.InsightTone.Warning && x.Text.Contains("crafted modifier")))
+        throw new Exception($"Wand with {skill} should show both caster options and the crafted-mod warning.");
+}
+var castWand = AffixRules.CraftingHints("Wand", true,
+    [new("+4 to Level of all Cold Spell Skills", 75), new("20% increased Cast Speed", 60)],
+    [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix], true, 80);
+if (!castWand.Opportunity || !castWand.Lines.Any(x => x.Text.Contains("Essence of Sorcery")) ||
+    castWand.Lines.Any(x => x.Text.Contains("Essence of Alacrity")))
+    throw new Exception("An existing cast-speed suffix must suppress the cast-speed essence only.");
+var spellDamageWand = AffixRules.CraftingHints("Wand", true,
+    [new("+3 to Level of all Spell Skills\n30% more Spell Damage", 75)], prefixOnly, true, 80);
+if (!spellDamageWand.Opportunity || spellDamageWand.Lines.Any(x => x.Text.Contains("Essence of Sorcery")) ||
+    !spellDamageWand.Lines.Any(x => x.Text.Contains("Essence of Alacrity")))
+    throw new Exception("An existing spell-damage modifier must suppress the spell-damage essence only.");
+var wandSwap = AffixRules.SwapSection("Main hand", "",
+    [new("+3 to Level of all Spell Skills", 60), new("40% increased Critical Hit Chance for Spells", 60)],
+    [new("+4 to Level of all [Fire|Fire] Spell Skills", 75), new("60% increased Critical Hit Chance for Spells", 75),
+     new("30% increased Critical Spell Damage Bonus", 70), new("42% more Spell Damage", 60)],
+    [], null, null, [], showResistances: false);
+if (!wandSwap[1].Text.Contains("+4 Fire Spell Skills") ||
+    !wandSwap[1].Text.Contains("+20% inc. Critical Hit Chance for Spells") ||
+    !wandSwap[1].Text.Contains("+30% inc. Critical Spell Damage Bonus") ||
+    !wandSwap[2].Text.Contains("-3 Spell Skills") ||
+    !wandSwap.Any(x => x.Text.Contains("Added (not evaluated): 42% more Spell Damage")))
+    throw new Exception("Wand comparisons must keep specific spell skills and spell critical changes separate, without treating more damage as additive.");
+if (AffixRules.CraftingHints("Wand", true, [new("+3 to Level of all Fire Spell Skills", 60)],
+        prefixOnly, true, 80).Opportunity ||
+    AffixRules.CraftingHints("Wand", true, [new("+4 to Level of all Fire Spell Skills", 75)],
+        [AffixRules.CraftAffix.Suffix], true, 80).Opportunity ||
+    AffixRules.CraftingHints("Wand", true, [new("+3 to Level of all Spell Skills", 60)],
+        prefixOnly, true, 79).Opportunity ||
+    AffixRules.CraftingHints("Wand", false, [new("+3 to Level of all Spell Skills", 60)],
+        prefixOnly, true, 80).Opportunity ||
+    AffixRules.CraftingHints("Wand", true, [new("+3 to Level of all Spell Skills", 60)],
+        prefixOnly, false, 80).Opportunity)
+    throw new Exception("Wand crafting must reject weak, wrong-side, low-level, rare or restricted inputs.");
+AffixRules.Modifier[] rareCraftSword = [new("155% increased Physical Damage", 75),
+    new("Adds 20 to 40 Physical Damage", 60), new("+27 to Dexterity", 50)];
+var rareAdvice = AffixRules.CraftingHints("Two Hand Sword", false, rareCraftSword,
+    [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix], true, 82, goodSwordBase);
+if (!rareAdvice.Opportunity || !rareAdvice.Lines.Any(x => x.Tone == AffixRules.InsightTone.Loss && x.Text.Contains("random modifier")) ||
+    !rareAdvice.Lines.Any(x => x.Text.Contains("valuable suffix can still be lost")) ||
+    !rareAdvice.Lines.Any(x => x.Text.Contains("Abyss bones")))
+    throw new Exception("Rare sword guidance must make destructive risks explicit.");
+foreach (string weapon in new[] { "Two Hand Axe", "Two Hand Mace", "Warstaff", "Talisman" })
+    if (!AffixRules.CraftingHints(weapon, false, rareCraftSword,
+            [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Suffix],
+            true, 82, goodSwordBase).Lines.Any(x => x.Text.Contains("random modifier")))
+        throw new Exception($"{weapon} must disclose the Perfect Essence removal risk.");
+var noSuffixAdvice = AffixRules.CraftingHints("Two Hand Sword", false, rareCraftSword.Take(2).ToArray(),
+    [AffixRules.CraftAffix.Prefix, AffixRules.CraftAffix.Prefix], true, 82, goodSwordBase);
+if (!noSuffixAdvice.Opportunity || noSuffixAdvice.Lines.Any(x => x.Text.Contains("Crystallisation")))
+    throw new Exception("Do not suggest suffix-restricted removal without a readable suffix.");
 var emptyHand = new AffixRules.WeaponHand(null, []);
 var swordHand = new AffixRules.WeaponHand("One Hand Sword", [new("+10% to Fire Resistance", 1)]);
 var secondSword = new AffixRules.WeaponHand("One Hand Sword", [new("+20% to Fire Resistance", 1)]);
@@ -973,6 +1409,11 @@ if (giant.Count != 3 || !giant[0].RemoveOffhand || !giant[0].Label.Contains("wit
     giant[1].RemoveOffhand || !giant[1].Note.Contains("Requires Giant's Blood") ||
     !giant[2].RemoveOffhand || !giant[2].Note.Contains("Requires Giant's Blood"))
     throw new Exception("Two-handed martial weapons must distinguish normal and conditional Giant's Blood swaps.");
+if (AffixRules.GiantBloodContext(null).Count != 0 || AffixRules.GiantBloodContext(false).Count != 0 ||
+    !string.Join(" ", AffixRules.GiantBloodContext(true)).Contains("tripled martial-weapon attribute requirements") ||
+    !string.Join(" ", AffixRules.GiantBloodContext(true)).Contains("weapon-set allocation") ||
+    !giant[1].Note.Contains("verify weapon attribute requirements"))
+    throw new Exception("Keystone context requires a readable allocation and must preserve weapon-set and requirement caveats.");
 if (!AffixRules.WeaponSwapPlans("Dagger", null, emptyHand).Single().Note.Contains("unavailable") ||
     !AffixRules.WeaponSwapPlans("Dagger", new("Dagger", null), emptyHand).Single().Note.Contains("unavailable") ||
     !AffixRules.WeaponSwapPlans("Dagger", new("Unknown", []), emptyHand).Single().Note.Contains("unavailable"))
@@ -999,7 +1440,7 @@ if (noWeaponResistances.Any(line => line.Text.Contains("Resistances after swap")
                                    line.Tone is AffixRules.InsightTone.Fire or AffixRules.InsightTone.Cold or
                                        AffixRules.InsightTone.Lightning or AffixRules.InsightTone.Chaos) ||
     !shieldResistances.Any(line => line.Text == "Resistances after swap:") ||
-    !shieldResistances.Any(line => line.Text == "Fire ?") ||
+    !shieldResistances.Any(line => line.Text == "Fire unavailable") ||
     !shieldResistances.Any(line => line.Text.Contains("-30% Fire")))
     throw new Exception("Resistance-free weapon comparisons must omit resistance rows; shield resistance losses must remain visible.");
 var localWeaponSection = AffixRules.SwapSection("Main hand", "",
@@ -1010,6 +1451,6 @@ if (localWeaponSection[1].Text != "Gains: none recognized" ||
     localWeaponSection[2].Text != "Losses: none recognized" ||
     !localWeaponSection.Any(x => x.Text.Contains("140% increased Physical Damage (local weapon mod)")) ||
     !localWeaponSection.Any(x => x.Text.Contains("+100 to Accuracy Rating (local weapon mod)")) ||
-    localWeaponSection[4].Text != "Fire ?")
+    localWeaponSection[4].Text != "Fire unavailable")
     throw new Exception("Local weapon stats must not be presented as global gains or losses, and missing set resistances stay unknown.");
 Console.WriteLine("Affix rule tests passed.");

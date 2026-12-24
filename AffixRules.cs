@@ -10,7 +10,7 @@ public static partial class AffixRules
     public enum Profile { LeagueStart, Levelling, Endgame, UberEndgame }
     public readonly record struct Modifier(string Text, int Level, bool WeaponLocal = false);
     public readonly record struct BaseStats(int Armour, int DamageMin, int DamageMax, int AttackTime, int? Quality);
-    public sealed record Evaluation(int Stars, IReadOnlyList<string> Reasons);
+    public sealed record Evaluation(int Stars, IReadOnlyList<string> Reasons, string NotFlaggedReason = null);
 
     private static readonly HashSet<string> Gear = new(StringComparer.Ordinal)
     {
@@ -23,16 +23,62 @@ public static partial class AffixRules
         _ => itemClass
     };
 
+    public static bool TryTranslateStatlessMod(string name, int? statCount, int? valueCount, out string text)
+    {
+        text = null;
+        if (name != "BucklerImplicitDisplayParry1" || statCount != 0 || valueCount != 0)
+            return false;
+        text = "Grants Skill: Parry";
+        return true;
+    }
+
     public static bool TryTranslateKnownStat(string key, IReadOnlyList<int> values, out string text)
     {
         text = null;
-        if (key is not ("attack_skill_gem_level_+" or "armour_%_applies_to_fire_cold_lightning_damage"))
+        if (key is not ("attack_skill_gem_level_+" or "armour_%_applies_to_fire_cold_lightning_damage" or
+            "pinned_consumptions_+_vs_rare_or_unique_enemies" or "stun_threshold_+%" or
+            "local_hit_damage_stun_multiplier_+%" or "charm_duration_+%" or "local_charm_slots" or
+            "global_armour_evasion_energy_shield_+%" or "local_weapon_purifies_corpse_on_killing_blow_chance_%" or
+            "local_physical_damage_+%" or "recover_%_maximum_life_on_kill" or
+            "recover_%_maximum_mana_on_kill" or "local_unique_greentusk" or
+            "flask_charges_gained_+%" or "skill_speed_+%" or
+            "non_skill_base_all_damage_%_to_gain_as_fire_with_attacks" or
+            "unique_goldshaper_apply_molten_gold_on_hit_if_heavy_stunned_an_enemy_in_past_10_seconds" or
+            "slams_create_jagged_ground_chance_%"))
             return false;
         if (values is not { Count: 1 }) return true;
         string value = values[0] >= 0 ? $"+{values[0]}" : values[0].ToString();
-        text = key == "attack_skill_gem_level_+"
-            ? $"{value} to Level of all Attack Skills"
-            : $"{value}% of Armour also applies to Elemental Damage";
+        int amount = values[0];
+        text = key switch
+        {
+            "attack_skill_gem_level_+" => $"{value} to Level of all Attack Skills",
+            "armour_%_applies_to_fire_cold_lightning_damage" => $"{value}% of Armour also applies to Elemental Damage",
+            "pinned_consumptions_+_vs_rare_or_unique_enemies" when amount == 1 =>
+                "Pinned you inflict on Rare or Unique targets can be Consumed +1 time before being removed",
+            "stun_threshold_+%" when amount is > 0 and <= 1000 => $"{amount}% increased Stun Threshold",
+            "local_hit_damage_stun_multiplier_+%" when amount is > 0 and <= 1000 => $"Causes {amount}% increased Stun Buildup",
+            "charm_duration_+%" when amount is > 0 and <= 1000 => $"{amount}% increased Charm Effect Duration",
+            "local_charm_slots" when amount is 1 or 2 => $"Has {amount} Charm Slot{(amount == 1 ? "" : "s")}",
+            "global_armour_evasion_energy_shield_+%" when amount is > 0 and <= 1000 =>
+                $"{amount}% increased Global Armour, Evasion and Energy Shield",
+            "local_weapon_purifies_corpse_on_killing_blow_chance_%" when amount == 100 => "Purifies on Killing Blow",
+            "local_physical_damage_+%" when amount is > 0 and <= 1000 => $"{amount}% increased Physical Damage",
+            "recover_%_maximum_life_on_kill" when amount == -1 => "Lose 1% of maximum Life on Kill",
+            "recover_%_maximum_mana_on_kill" when amount == -1 => "Lose 1% of maximum Mana on Kill",
+            "flask_charges_gained_+%" when amount == 27 => "27% increased Flask Charges gained",
+            "skill_speed_+%" when amount == 10 => "10% increased Skill Speed",
+            "local_unique_greentusk" when amount == 1 =>
+                "Engage applies Parried on Hit while in Off-hand\n" +
+                "Hits do not remove the Parried Debuff while in your Main Hand\n" +
+                "All Hits count as Consuming the Parried Debuff while in your Main Hand",
+            "non_skill_base_all_damage_%_to_gain_as_fire_with_attacks" when amount is >= 10 and <= 20 =>
+                $"Attacks Gain {amount}% of Damage as Extra Fire Damage",
+            "unique_goldshaper_apply_molten_gold_on_hit_if_heavy_stunned_an_enemy_in_past_10_seconds" when amount == 1 =>
+                "Inflicts Molten Gold on Hit if you have Heavy Stunned a target in the past 10 seconds",
+            "slams_create_jagged_ground_chance_%" when amount == 25 =>
+                "25% chance for Slam Skills to create Jagged Ground",
+            _ => null
+        };
         return true;
     }
 
@@ -361,12 +407,11 @@ public static partial class AffixRules
             reasons.Add("Crafting base: 30% movement speed and a strong resistance on item level 82+ boots.");
             reasons.Add("Check the base and price before crafting; further rolls are random.");
         }
-        if (isMagic && itemClass == "Two Hand Sword" && itemLevel >= 82 && magicSwordPhysical &&
-            baseStats is { DamageMin: > 0, DamageMax: > 0, AttackTime: >= 100 and <= 5000 } sword &&
-            sword.DamageMax >= sword.DamageMin && sword.DamageMax < 10000 &&
-            (sword.DamageMin + sword.DamageMax) / 2.0 * 1000 / sword.AttackTime >= 110)
+        if (isMagic && itemClass == "Two Hand Sword" && itemLevel >= 82 && canCraft == true && magicSwordPhysical &&
+            IsStrongPhysicalBase(baseStats))
         {
             specialised = 1;
+            var sword = baseStats.Value;
             double baseDps = (sword.DamageMin + sword.DamageMax) / 2.0 * 1000 / sword.AttackTime;
             reasons.Add($"Crafting base: item level {itemLevel}, {increasedPhysical}% physical, {baseDps:0} base physical DPS.");
         }
@@ -461,10 +506,25 @@ public static partial class AffixRules
                 }
             }
         }
+        int starsBeforeProfileFilter = stars;
         if (profile == Profile.UberEndgame && (itemLevel is not >= 82 || stars < 2))
             stars = 0;
 
-        if (stars == 0) return new Evaluation(0, Array.Empty<string>());
+        if (stars == 0)
+        {
+            string why = profile == Profile.UberEndgame && (itemLevel is not >= 82 || starsBeforeProfileFilter < 2)
+                ? "Uber endgame requires item level 82+ and at least two stars under normal screening."
+                : premium.Count == 0
+                    ? "No supported premium roll or special combination was recognized."
+                    : isMagic && !magicAnchor && useful.Count < 2
+                        ? "A premium roll was recognized, but the magic-item rule also needs an anchor or another supported category."
+                        : itemClass == "Boots" && !useful.Contains("movement")
+                            ? "The normal rare-boots rule requires recognized movement speed and other supported rolls."
+                            : useful.Count < 3
+                                ? $"The normal rare-item rule needs three supported categories; {useful.Count} recognized."
+                                : "No supported screening combination qualified.";
+            return new Evaluation(0, Array.Empty<string>(), why);
+        }
         reasons.Insert(0, $"Profile: {profile switch
         {
             Profile.LeagueStart => "League start",
@@ -501,6 +561,11 @@ public static partial class AffixRules
         }
         return movement && resistance;
     }
+
+    private static bool IsStrongPhysicalBase(BaseStats? stats) =>
+        stats is { DamageMin: > 0, DamageMax: > 0, AttackTime: >= 100 and <= 5000 } weapon &&
+        weapon.DamageMax >= weapon.DamageMin && weapon.DamageMax < 10000 &&
+        (weapon.DamageMin + weapon.DamageMax) / 2.0 * 1000 / weapon.AttackTime >= 110;
 
     private static int StrongLifeMinimum(string itemClass) => itemClass switch
     {

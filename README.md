@@ -11,8 +11,13 @@ in the corner where there is room. This is the item level, not the level
 required to equip the item. It does not move items, send requests, query
 prices, or interact with items.
 
+Inset frames use copper, gold and violet for one, two and three
+stars; teal marks a crafting opportunity without stars. They reflect the
+existing screening, not an item price or upgrade rating. Disable **Item
+frames** in settings to keep the badges without the frames.
+
 Identified magic and rare jewels are screened in the inventory and visible
-stash. Jewels socketed in the passive tree are not scanned.
+stash. Jewels socketed in the passive tree are not starred.
 
 ## Use
 
@@ -27,26 +32,47 @@ and the largest known elemental resistance shortfall as a possible defence
 check. If all three elemental resistances are capped and readable, it instead
 shows the smallest overcap buffer. It also lists readable empty armour and
 jewellery slots as a gear check, if your build uses those slots. Unreadable
-slots are reported as unavailable, not assumed empty. `?` means unavailable, not zero; missing caps
+slots are reported as unavailable, not assumed empty. Missing caps
 are not assumed to be 75%. When an uncapped value is greater than its
 displayed current value, that current value is shown as an inferred cap.
 An under-cap resistance cannot establish its own cap. These are current values, may include temporary
 effects, and are not a complete gear or build recommendation. Compare them
 with the character sheet. Hover over an item's star badge to see the recognised rolls and
-combination rules that caused it to be flagged. The explanation is a
-screening rationale, not a price. The setting is saved. The plugin
-settings also offer a stash toggle and star size. Hints and warnings
+combination rules that caused it to be flagged. A small gold hammer marks
+supported crafting opportunities, including some unstarred items; hover it
+for options and risks. Gold identifies an option, red a potential loss and
+amber a warning; green and red in comparisons still mean gains and losses.
+The hammer does not establish that a craft is profitable or even possible
+without checking the item. These markers require hints and stars to be enabled.
+The explanation is a screening rationale, not a price. The setting is saved. The plugin
+shows a short next-step summary for starred items and explains that an
+unstarred Alt-hover item has not been flagged by a supported rule; some gear
+and jewels also show which screening condition was missing. Neither
+result is a sell or upgrade verdict; unreadable modifiers are called out.
+For supported starred rare or magic gear, trade-search hints may suggest up to
+two recognized rolls as starting filters. Compare the base, item level,
+other modifiers and current listings; asking prices do not establish sale value.
+The settings also offer a stash toggle, star size and panel text size. Hints and warnings
 can be switched off, as can unique stars. Build hints are examples, not
-recommendations tailored to your character. For recognized spell- or
-attack-skill-level modifiers, a hint may note that the skill bar contains a
-matching category. This does not identify your main skill or establish an upgrade.
-In comparisons, a spell or attack skill-level gain may also show a skill-bar
-category match for that specific swap; check the actual skill and weapon set.
+recommendations tailored to your character. For selected recognized spell or
+attack modifiers, a hint may note that the skill bar contains a matching
+category. This does not identify your main skill or establish an upgrade.
+In gear and regular-jewel comparisons, a gain to a matching modifier may also
+show a category match and up to three skill-bar examples for that specific swap;
+check whether the bonus actually applies to the skill and weapon set.
 For a flagged Prism of Belief, a hint may also name an exact skill-bar match;
 confirm the weapon set and jewel socket before relying on it. No hint does not
 prove a skill is absent or that a jewel is unsuitable. Alt-hover also shows
 this limited check for an unstarred Prism, including +1 and +2 rolls; it does
 not compare against an equipped jewel.
+
+Alt-hover a regular magic or rare Ruby, Emerald, Sapphire or Diamond jewel to
+compare its recognized item modifiers with socketed regular jewels. Use the
+mouse wheel to cycle when more than one can be read. The displayed index is
+the passive-jewel inventory index, not a labelled location on the tree.
+Unique, Time-Lost and unreadable jewels are not compared. Results do not
+evaluate socket location, allocated passives, weapon sets, conditional effects
+or whether a swap is an upgrade; verify them in game.
 
 For unequipped helmets, body armour, gloves, boots, belts, amulets, rings,
 weapons, shields, foci, bucklers and quivers,
@@ -55,7 +81,8 @@ The shield classes introduced in 1.0 (tower shields, crest shields and
 targes) are handled as shields for comparisons and affix screening.
 These include selected unconditional damage (including bow-skill damage), speed, critical, accuracy and
 defence modifiers as well as life, mana, Spirit, attributes, resistances and
-skill levels. Unconditional life and mana regeneration rate and item rarity
+skill levels. Skill Speed is shown separately from attack and cast speed.
+Unconditional life and mana regeneration rate and item rarity
 modifiers are compared too. Defence values are item-mod differences, not character defence
 totals. Added attack damage is compared by minimum and maximum, not by DPS.
 Percentages labeled `inc.` are changes to increased-modifier amounts,
@@ -64,9 +91,17 @@ modifiers that cannot be evaluated are shown as neutral added/removed text,
 not classified as gains or losses.
 Each ring has its own section, including estimated character resistances after
 replacing that ring. The coloured resistance values show the estimated uncapped
-amount, without listing the cap. A question mark means the uncapped value
-or an input is unknown. The estimate
+amount, without listing the cap. ExCore omits zero-valued stats; a missing
+uncapped value is treated as zero only in a consistent snapshot with at least
+two other uncapped resistance readings and no conflicting current value.
+Otherwise an unreadable value is explicitly labelled unavailable. The estimate
 uses the current uncapped values and recognized flat item-mod differences.
+When the effective resistance can also be estimated, a swap that lowers it
+gets an amber resistance-risk warning. A loss absorbed by overcap does not.
+If a readable cap shows a resistance below its maximum, a swap that raises
+its estimated effective value also highlights that defence opportunity.
+These warnings are incomplete; missing readings and unsupported effects can
+prevent a warning, and buffs or other mechanics can change the result.
 An unavailable slot is reported rather than silently omitted.
 
 For weapons and off-hands, Alt-hover the item and use the mouse wheel to cycle
@@ -75,10 +110,15 @@ set data is reported rather than silently skipping the set.
 Each set shows separate main- and off-hand options where applicable. Swaps
 that displace the other hand include its modifiers; bows keep an equipped
 quiver. Two-handed axes, maces and swords show conditional Giant's Blood
-alternatives rather than assuming the effect is allocated. A temporary Windows
+alternatives rather than assuming the effect is allocated.
+If the readable passive tree includes Giant's Blood, the comparison notes it
+but still asks you to verify weapon-set allocation and its tripled martial
+weapon attribute requirements. Equivalent effects and unreadable passives
+remain unknown.
+The temporary Windows
 mouse hook reads wheel movement only while the comparison is active; it does not
 block input to the game. Comparisons for inactive sets do not have a reliable
-character resistance baseline, so their resistance values show `?` when a
+character resistance baseline, so their resistance values show unavailable when a
 swap has a resistance modifier. Resistance rows are omitted when none of the
 replaced items or the candidate affects resistance; a displaced shield is
 included in that check. Local
@@ -87,10 +127,21 @@ as unevaluated item mods, not character-wide changes or DPS.
 
 The comparison also warns about an unmet readable item-level requirement,
 an estimated attribute shortfall for equipped gear, or a Spirit loss exceeding
-the currently unreserved amount. It does not check skill-gem requirements or
-support-gem capacity. Attribute and Spirit warnings use active-set character
-values only. Equipped starred
+the currently unreserved amount. It can also warn when a readable socketed skill
+gem's attribute requirement may be missed after a swap. Skill-slot reads can
+be incomplete, and the check does not establish whether a gem is active or
+cover support gems, granted skills or support-gem capacity. Attribute and Spirit warnings use active-set character
+values only. Unsupported Spirit effects or untranslated modifiers leave the
+Spirit impact unavailable. When direct attribute modifiers change, the comparison shows
+estimated attributes using direct modifiers only and warns if a readable equipped item may
+no longer meet its requirements. Unsupported attribute effects make affected
+estimates unavailable; untranslated modifiers make all three unavailable.
+Passive scaling, other interactions and some skill requirements are not evaluated,
+so check the result in game. Equipped starred
 items show their attribute requirements and current attributes.
+The inventory toggle also warns when a readable equipped item's attribute
+requirement is within 10 points of the current attribute. This is a limited
+estimate, not a check of skill requirements or temporary effects.
 
 Use **Alt-hover gear comparison** (on by default) to inspect identified gear
 without adding icons: hover over an item, then hold Alt in the inventory or stash,
@@ -103,6 +154,12 @@ These are limited estimates, not complete character calculations: changes
 to caps, percentages, conditional modifiers, passives, unique interactions
 and some runes may change the result. Detected but unsupported resistance
 effects leave the affected projections unknown.
+Recognized elemental or physical spell-skill levels and spell-specific critical
+modifiers are compared as item-mod differences. General and specific spell
+levels are listed separately; check which skill tags actually apply. More spell
+damage remains unevaluated rather than being added like increased damage.
+Unreadable or untranslated modifiers make all resistance projections for that
+swap unavailable, including for weapon comparisons.
 Readable empty armour and jewellery slots are labelled as empty; empty weapon
 hands are treated as empty. Unreadable equipment cannot be compared. No warning does
 **not** mean a swap is safe, and no comparison indicates an upgrade. Check
@@ -150,7 +207,12 @@ stash type or live game resolution. ExCore's untranslated
 `LocalPhysicalDamagePct` stat is recognised as local increased physical damage.
 NotTrash uses the game's stat identifiers for attack skill levels and armour
 applied to elemental damage when ExCore mis-translates them after the 1.0.1
-patch. Other translations still depend on ExCore and may also be incorrect
+patch. It also recognizes selected verified stat identifiers for pin
+consumption, stun, charm modifiers, global defences, sword purification and
+local physical damage when their values are readable. For example, see the
+[pin-consumption modifier](https://www.poe2wiki.net/wiki/Modifier:ConquerorsGlovesPinConsumption1)
+and [global-defences modifier](https://www.poe2wiki.net/wiki/Modifier:AbyssModAmuletAmanamuPrefixGlobalDefences).
+Other translations still depend on ExCore and may also be incorrect
 until it is updated; check important items and comparisons in game.
 
 ## Rules and research snapshot
@@ -235,7 +297,13 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
 * Selected unique high rolls receive one star: Ingenuity with 28-30% on
   both ring bonuses, Ming's Heart with 38-40% extra chaos damage,
   Ghostwrithe with 36-37% chaos resistance, Atziri's Disdain with
-  14-15% life as extra energy shield, and Prism of Belief with +3 to a
+  14-15% life as extra energy shield, [Black Sun Crest](https://poe2db.tw/us/Black_Sun_Crest)
+  with 14-15% increased Strength, Dexterity or Intelligence,
+  [Hand of Wisdom and Action](https://poe2db.tw/us/Hand_of_Wisdom_and_Action) with
+  24-25 each to Dexterity and Intelligence, [Aegis Aurora](https://poe2db.tw/us/Aegis_Aurora)
+  with 290-300% increased Armour and Energy Shield and 24-25% all elemental
+  resistances, [Greentusk](https://poe2db.tw/us/Greentusk) with 14-15% attack
+  speed and 19-20 Dexterity, and Prism of Belief with +3 to a
   named skill. Prism value depends heavily on the specific skill. These are fixed patch 1.0
   screening thresholds, not valuations. Most uniques are not evaluated.
   Their other rolls, corruptions and league prices can make a major difference.
@@ -248,17 +316,52 @@ This is a fixed snapshot, **22 December 2026**, not a live feed:
   and demand change. Price-check specific variants, including Voices' socket
   count, Mageblood's legacies, Grand Spectrum's jewel base and Pale Sovereign's
   Demand's affinities.
-* A flagged magic two-hand sword with at least 140% physical damage may
-  show a brief essence crafting hint if it is neither corrupted nor mirrored.
-  If it has no recognized attack-speed modifier, the hint mentions Greater
-  Essence of Haste. Check the suffix, modifier group and essence compatibility
-  before using it. The hint does not establish an affordable or profitable craft.
-* Flagged magic boots with at least 30% movement speed, item level 46 or
-  above and no recognized maximum-life modifier may mention Greater Essence
-  of the Body. It adds 100–119 life to eligible boots while upgrading them
-  to rare. Check modifier groups and cost first; other outcomes remain random.
+* The crafting hammer covers a limited set of identified items, including
+  unstarred items: magic boots with at least 30% movement speed, magic amulets
+  with +3 or more to a recognized skill category, magic body armour, helmets,
+  gloves, belts and shields with a recognized elemental resistance suffix of
+  at least 36%; strong-base two-hand swords, axes, maces, quarterstaves and
+  talismans with at least 140% increased physical damage; and magic wands with
+  +3 all spell skills or +4 to a recognized elemental or physical spell skill.
+  The resistance and physical-weapon bases require item level 82 or above;
+  wands require item level 80 or above.
+  Eligible armour and jewellery without recognized life may suggest Greater
+  Essence of the Body. Eligible magic physical weapons without recognized flat
+  physical damage or attack speed can show Greater Essence of Abrasion or
+  Haste as alternatives. Eligible wands can show Greater Essence of Sorcery
+  for more spell damage or Alacrity for cast speed when the corresponding
+  modifier is not recognized. Weapon base and spell type matter.
+  Choosing an essence can prevent a later Perfect Essence while a crafted
+  modifier remains; check the item's crafted modifiers and the current game rules.
+* For a strong-base rare supported two-handed weapon with physical percentage and flat
+  physical rolls but no recognized attack-skill levels, the panel describes
+  Perfect Essence of Battle, suffix-restricted removal, Abyss bones and
+  homogenising Exaltation. **Perfect Essences remove a modifier**; the omen
+  can still remove a valuable suffix. Desecration can remove a modifier from
+  a full item. No outcome or profit is guaranteed.
+* Crafting suggestions require a readable, uncorrupted, unmirrored item and
+  readable, translated explicit affixes with plausible metadata. They do not identify all
+  modifier groups, hidden modifiers, special states, existing desecrated
+  modifiers, prices, or whether the exact currency is usable. Verify all of
+  these in game and price-check the base, currency and alternatives first.
+  The hammer is not a comprehensive crafting scanner. Its currency descriptions
+  follow PoE2DB's 1.0 pages for
+  [Body](https://poe2db.tw/us/Greater_Essence_of_the_Body),
+  [Haste](https://poe2db.tw/us/Greater_Essence_of_Haste),
+  [Abrasion](https://poe2db.tw/us/Greater_Essence_of_Abrasion),
+  [Sorcery](https://poe2db.tw/us/Greater_Essence_of_Sorcery),
+  [Alacrity](https://poe2db.tw/us/Greater_Essence_of_Alacrity),
+  [Battle](https://poe2db.tw/us/Perfect_Essence_of_Battle),
+  [Dextral Crystallisation](https://poe2db.tw/us/Omen_of_Dextral_Crystallisation)
+  and [Homogenising Exaltation](https://poe2db.tw/us/Omen_of_Homogenising_Exaltation),
+  the [physical weapon crafting guide](https://poexile.com/crafting/items/two-hand-physical/)
+  and [wand crafting guide](https://poexile.com/crafting/items/wands/),
+  plus the [desecration guide](https://poe2crafting.com/guides/poe2-desecration-abyssal-bones);
+  check current in-game descriptions before spending.
 * Flagged uncorrupted, unmirrored non-jewel gear also shows how many explicit
-  prefix and suffix records were recognized. Missing or impossible metadata
+  prefix and suffix records were recognized and how many spaces may remain
+  under ordinary limits. Crafting panels show the same overview.
+  Missing or impossible metadata
   is reported as unavailable. This is not a guarantee of open slots: verify
   hidden and special modifiers in the game's advanced description before crafting.
   The ordinary gear limits are summarized in this
@@ -358,6 +461,20 @@ starting with movement speed and a resistance, and the
 the restrictions of corruption, and the risks of crafting. Prices, patch
 changes and individual item states must be checked before spending currency.
 
+Known fallback translations for effects observed in live item data are limited
+to verified values, including [life loss on kill](https://www.poe2wiki.net/wiki/Modifier:UniqueMaximumLifeOnKillPercent2),
+[mana loss on kill](https://www.poe2wiki.net/wiki/Modifier:UniqueMaximumManaOnKillPercent1),
+[Greentusk's parry effect](https://www.poe2wiki.net/wiki/Modifier:GreentuskUnique),
+the [statless buckler parry display](https://www.poe2wiki.net/wiki/Modifier:BucklerImplicitDisplayParry1),
+and an observed 27% [flask charge gain](https://poe2db.tw/us/Birthright_Buckle) modifier.
+An observed 10% [Skill Speed](https://poe2db.tw/us/Whisper_of_the_Brotherhood)
+modifier is also translated.
+Unexpected values remain unavailable rather than being guessed.
+The [extra fire damage](https://www.poe2wiki.net/wiki/Modifier:UniqueAttackGainAsFire1),
+[Molten Gold](https://www.poe2wiki.net/wiki/Modifier:UniqueGoldBuffOnStun1), and
+[Jagged Ground](https://www.poe2wiki.net/wiki/Modifier:MaceImplicitSlamJaggedGroundChance1)
+fallbacks similarly preserve the verified effects without estimating their damage.
+
 For general item evaluation, [RaidDex's 1.0 guide](https://raiddex.com/en/path-of-exile-2/guides/how-to-evaluate-items)
 discusses base type, rolls, open affixes, corruption, and slot-specific stats.
 [Antewise's price-checking guide](https://antewise.com/path-of-exile-2/how-to-price-check-items/)
@@ -386,8 +503,8 @@ poe.ninja's [API policy](https://poe.ninja/docs/api) explicitly excludes
 third-party use of its builds API. This plugin makes no API calls and does
 not attempt to reconstruct that API.
 
-NotTrash does not currently simulate your build, assess passive interactions,
-rank upgrades, or provide a step-by-step crafting planner. Its limited item
+NotTrash does not currently simulate your build, comprehensively assess passive
+interactions, rank upgrades, or provide a step-by-step crafting planner. Its limited item
 comparisons and skill-bar hints are not a replacement for a build calculator.
 
 ## Development
