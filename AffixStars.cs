@@ -1341,7 +1341,7 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
     private static void DrawItemFrame(RectangleF rect, int stars, RectangleF? tooltipRect)
     {
         if (rect.Width < 14 || rect.Height < 14 || (tooltipRect is { } tip && Intersects(rect, tip))) return;
-        var draw = ImGui.GetForegroundDrawList();
+        var draw = ImGui.GetBackgroundDrawList();
         var min = new Vector2(rect.X + 2, rect.Y + 2);
         var max = new Vector2(rect.Right - 2, rect.Y + rect.Height - 2);
         Vector4 tint = stars switch
@@ -1362,7 +1362,7 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
         var pos = new Vector2(rect.Right - size - 1, rect.Y + rect.Height - size - 1);
         var badge = new RectangleF(pos.X, pos.Y, size, size);
         if (tooltipRect is { } tip && Intersects(badge, tip)) return null;
-        var draw = ImGui.GetForegroundDrawList();
+        var draw = ImGui.GetBackgroundDrawList();
         uint background = ImGui.GetColorU32(new Vector4(0.06f, 0.08f, 0.09f, 0.96f));
         uint border = ImGui.GetColorU32(new Vector4(0.62f, 0.45f, 0.24f, 1f));
         uint gold = ImGui.GetColorU32(new Vector4(0.98f, 0.80f, 0.47f, 1f));
@@ -1386,7 +1386,7 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
         var topLeft = new Vector2(rect.X + rect.Width - width - 1, rect.Y + 1);
         var badge = new RectangleF(topLeft.X, topLeft.Y, width, height);
         if (tooltipRect is { } tip && Intersects(badge, tip)) return null;
-        var draw = ImGui.GetForegroundDrawList();
+        var draw = ImGui.GetBackgroundDrawList();
         float pulse = (float)(0.5 + 0.5 * Math.Sin(ImGui.GetTime() * Math.PI));
         var colour = new Vector4(1f, 0.18f + 0.72f * pulse, 0.04f + 0.18f * pulse, 1f);
         draw.AddRectFilled(topLeft + new Vector2(1, 2), topLeft + new Vector2(width + 1, height + 2),
@@ -1437,7 +1437,7 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
     private static void DrawReasons(RectangleF item, RectangleF? gameTooltip, IReadOnlyList<AffixRules.InsightLine> reasons, string title, int scale)
     {
         ImGui.PushFont(ImGui.GetFont(), Math.Max(20f, ImGui.GetFontSize() * 1.4f) * scale / 100f);
-        ImGui.PushStyleColor(ImGuiCol.PopupBg, new Vector4(0.055f, 0.052f, 0.05f, 0.99f));
+        ImGui.PushStyleColor(ImGuiCol.PopupBg, new Vector4(0.055f, 0.052f, 0.05f, 1f));
         ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.55f, 0.39f, 0.23f, 1f));
         ImGui.PushStyleColor(ImGuiCol.Separator, new Vector4(0.43f, 0.32f, 0.21f, 0.9f));
         ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.91f, 0.88f, 0.82f, 1f));
