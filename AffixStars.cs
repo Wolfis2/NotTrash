@@ -234,7 +234,19 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
                 }
                 if (Settings.ShowStash)
                 {
-                    if (IsOpen(stash)) AddItems(marks, stash.VisibleStash?.VisibleInventoryItems, stash);
+                    if (IsOpen(stash))
+                    {
+                        var visibleItems = stash.VisibleStash?.VisibleInventoryItems?.ToArray();
+                        int before = marks.Count;
+                        AddItems(marks, visibleItems, stash);
+                        if (visibleItems is { Length: > 0 } && _reportedMods.Add("<stash scan summary>"))
+                        {
+                            var stashMarks = marks.Skip(before).ToArray();
+                            LogMessage($"NotTrash: stash scan saw {visibleItems.Length} visible items; " +
+                                $"{stashMarks.Count(mark => mark.Count > 0)} starred and " +
+                                $"{stashMarks.Count(mark => mark.Crafting?.Opportunity == true)} crafting opportunities.");
+                        }
+                    }
                     if (IsOpen(guild)) AddItems(marks, guild.VisibleStash?.VisibleInventoryItems, guild);
                 }
                 _marks = marks;
@@ -1012,6 +1024,12 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
         var crafting = Settings.ShowHints && !checkItemVisibility && mods.ItemRarity != ItemRarity.Unique
             ? AffixRules.CraftingHints(itemClass, magic, affixes, affixSides, canCraft, mods.ItemLevel, baseStats)
             : null;
+        if (crafting is { Opportunity: false, Lines.Count: > 0 })
+        {
+            string reason = crafting.Lines[0].Text;
+            if (_reportedMods.Add($"<crafting unavailable {itemClass}: {reason}>"))
+                LogMessage($"NotTrash: {itemClass} crafting candidate not marked: {reason}");
+        }
         bool modifiersReadable = explicitMods != null && !affixReadError && affixes.Count == affixSides.Count && affixes.All(affix =>
             !string.IsNullOrWhiteSpace(affix.Text) &&
             !affix.Text.Contains("<unknown", StringComparison.OrdinalIgnoreCase));
@@ -1086,6 +1104,8 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
                     Settings.ShowUniques, crafting?.Opportunity == true, modifiersReadable));
                 if (modifiersReadable && evaluation.NotFlaggedReason != null)
                     reasons.Add(new(evaluation.NotFlaggedReason, AffixRules.InsightTone.Note));
+                if (crafting is { Opportunity: false, Lines.Count: > 0 })
+                    reasons.AddRange(crafting.Lines);
                 if (jewelCompare)
                 {
                     comparisonStart = 0;
@@ -1302,8 +1322,8 @@ public sealed class AffixStars : BaseSettingsPlugin<AffixStarsSettings>
             >= 3 => new Vector4(0.84f, 0.55f, 0.96f, 1f),
             _ => new Vector4(0.38f, 0.82f, 0.78f, 1f)
         };
-        draw.AddRect(min, max, ImGui.GetColorU32(new Vector4(0.025f, 0.02f, 0.02f, 0.8f)), 2f, 3f, ImDrawFlags.None);
-        draw.AddRect(min, max, ImGui.GetColorU32(new Vector4(tint.X, tint.Y, tint.Z, 0.52f)), 2f, 1f, ImDrawFlags.None);
+        draw.AddRect(min, max, ImGui.GetColorU32(new Vector4(0.025f, 0.02f, 0.02f, 0.95f)), 2f, 4f, ImDrawFlags.None);
+        draw.AddRect(min, max, ImGui.GetColorU32(tint), 2f, 2f, ImDrawFlags.None);
     }
 
     private static RectangleF? DrawCraftBadge(RectangleF rect, RectangleF? tooltipRect)

@@ -47,7 +47,9 @@ without checking the item. These markers require hints and stars to be enabled.
 The explanation is a screening rationale, not a price. The setting is saved. The plugin
 shows a short next-step summary for starred items and explains that an
 unstarred Alt-hover item has not been flagged by a supported rule; some gear
-and jewels also show which screening condition was missing. Neither
+and jewels also show which screening condition was missing. A possible
+crafting candidate can report why its marker was withheld when its item data
+is incomplete or restricted. Neither
 result is a sell or upgrade verdict; unreadable modifiers are called out.
 For supported starred rare or magic gear, trade-search hints may suggest up to
 two recognized rolls as starting filters. Compare the base, item level,
